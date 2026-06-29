@@ -1,5 +1,5 @@
 #+TITLE: odoo.el
-# Time-stamp: <2026-06-11 14:23:26 odoo>
+# Time-stamp: <2026-06-18 11:27:43 odoo>
 
 A collection of stubs for ideas I'm going to flesh out for dealing with the
 Odoo codebase from Emacs. At least some of them. I hope.
@@ -19,6 +19,7 @@ Odoo codebase from Emacs. At least some of them. I hope.
     - [-] For JS tours
       - [X] Indexing tours themselves
       - [ ] Indexing tour steps for quickly jumping
+      - [ ] Connections between tests and their respetive tours
     - [ ] For frontend JS
   2. [-] Inferior process to spawn and control Odoo server from Emacs
     - [ ] Dwimmery for automagically guessing which tests to run on point (or
@@ -35,16 +36,19 @@ Odoo codebase from Emacs. At least some of them. I hope.
 
 * Possible niceties?
   - =project.el= or Projectile support?
-  - Inheritance-aware smarter metapoint xref jumping, eldoc and
-    completion-at-point
+  - Inheritance-aware smarter metapoint xref jumping (eg between models, related
+    fields, to computes/inverses/onchanges, eldoc and completion-at-point
   - Smart, XPath-based XML search (Until then, [[https://gist.github.com/lugr-odoo/35f7fe383dceb9a45cb20085de7ec592][see my other tool]].)
   - Miscellaneous tools for reaching under the hood into =ir.model.*= for stuff
     like looking up security access (hopefully by making use ofexisting tools in
     the monorepo without reinventing the wheel)
+  - Migration scripts could benefit from regional major mode changes for
+    =sql-mode= in =cr.execute()= regions (like with =edit-indirect.el=).
   - Maybe per-module linting integration to suit each team's taste? I dunno.
   - Maybe some Python hooks to facilitate this? But the low-level API isn't very
     stable.
-  - Maybe rudimentary Postgres integration
+  - Maybe rudimentary Postgres integration? Would be nice to cleverly handle a
+    pool of disposable database instances to hash out fresh ones for testing.
 
 
 [fn:1] My version of Emacs (v29.3) might be too old for this, at least until the

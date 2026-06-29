@@ -1,5 +1,5 @@
 ;;; odoo.el --- Major modes for editing Odoo files -*- lexical-binding: t -*-
-;;; Time-stamp: <2026-06-10 11:57:16 odoo>
+;;; Time-stamp: <2026-06-29 11:34:49 odoo>
 
 ;; Author: 2026 Lulu Cathrinus Grimalkin <lugr@odoo.com>
 ;; Package-Version: 0.1
@@ -31,12 +31,16 @@
   "Hook run by `odoo-test-mode'."
   :type 'hook :group 'odoo)
 
-(defcustom odoo-js-mode-hook nil
+(defcustom odoo-js-mode-hook (list #'js2-imenu-extras-mode)
   "Hook run by `odoo-js-mode'."
   :type 'hook :group 'odoo)
 
 (defcustom odoo-xml-mode-hook nil
   "Hook run by `odoo-xml-mode'."
+  :type 'hook :group 'odoo)
+
+(defcustom odoo-csv-mode-hook (list #'csv-align-mode)
+  "Hook run by `odoo-csv-mode'."
   :type 'hook :group 'odoo)
 
 (defcustom odoo-tour-mode-hook nil
@@ -119,7 +123,7 @@ Use `odoo-start'."
          (message "There's no currently running Odoo process."))))
 
 ;;;###autoload
-(define-derived-mode odoo-python-mode python-mode "Python (Odoo)"
+(define-derived-mode odoo-python-mode python-mode "Python (Odoo Backend)"
   "Major mode for editing Odoo Python files."
   :group 'odoo)
 
@@ -134,17 +138,22 @@ Use `odoo-start'."
   :group 'odoo)
 
 ;;;###autoload
-(define-derived-mode odoo-js-mode js-mode "JavaScript (Odoo)"
+(define-derived-mode odoo-js-mode js2-mode "JavaScript (Odoo Frontend)"
   "Major mode for editing Odoo JavaScript files."
   :group 'odoo)
 
 ;;;###autoload
-(define-derived-mode odoo-xml-mode nxml-mode "XML (Odoo)"
-  "Major mode for editing Odoo XML files."
+(define-derived-mode odoo-xml-mode nxml-mode "XML (Odoo Template)"
+  "Major mode for editing Odoo template XML files."
   :group 'odoo)
 
 ;;;###autoload
-(define-derived-mode odoo-tour-mode odoo-js-mode "JavaScript (Odoo Tour)"
+(define-derived-mode odoo-csv-mode csv-mode "CSV (Odoo Access)"
+  "Major mode for editing Odoo access rules CSV files."
+  :group 'odoo)
+
+;;;###autoload
+(define-derived-mode odoo-tour-mode js-mode "JavaScript (Odoo Tour)"
   "Major mode for editing Odoo tour files."
   :group 'odoo
   (setq-local imenu-create-index-function #'imenu-default-create-index-function
@@ -165,11 +174,12 @@ Use `odoo-start'."
   (add-hook 'compilation-filter-hook #'ansi-color-compilation-filter nil t))
 
 
-;;;###autoload
 (add-to-list
  'magic-mode-alist
  '("\\(.\\|\n\\)*(['\"]web_tour\\.tours['\"]\\s-*)\\s-*\\.\\s-*add"
    . odoo-tour-mode))
+(add-to-list 'auto-mode-alist '("^ir.model.access.csv$" . odoo-csv-mode))
+(add-to-list 'auto-mode-alist       '("^ir.access.csv$" . odoo-csv-mode))
 
 
 (provide 'odoo)
