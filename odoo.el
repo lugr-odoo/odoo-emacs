@@ -1,5 +1,5 @@
 ;;; odoo.el --- Major modes for editing Odoo files -*- lexical-binding: t -*-
-;;; Time-stamp: <2026-06-29 11:34:49 odoo>
+;;; Time-stamp: <2026-06-30 11:35:29 odoo>
 
 ;; Author: 2026 Lulu Cathrinus Grimalkin <lugr@odoo.com>
 ;; Package-Version: 0.1
@@ -54,7 +54,9 @@
 (defcustom odoo-tour-imenu-generic-expression
   '(("Tours" "^\\s-*registry\\s-*\\.\\s-*category\\s-*\
 (\\s-*['\"]web_tour\\.tours['\"]\\s-*)\\s-*\\.\\s-*add\\s-*\
-(\\s-*['\"]\\([A-Za-z0-9_]+\\)['\"]\\s-*\\s-*," 1))
+(\\s-*['\"]\\([A-Za-z0-9_]+\\)['\"]\\s-*\\s-*," 1)
+    ("Tests" "^\\s-*test\\s-*(\\s-*['\"]\\([A-Za-z0-9_ ]+\\)['\"]\
+\\s-*\\s-*,\\s-*async\\s-*" 1))
   "imenu regexp for Odoo tour files."
   :type 'string :group 'odoo)
 
@@ -176,10 +178,14 @@ Use `odoo-start'."
 
 (add-to-list
  'magic-mode-alist
- '("\\(.\\|\n\\)*(['\"]web_tour\\.tours['\"]\\s-*)\\s-*\\.\\s-*add"
+ '("\\(?:.\\|\n\\)*(\\s-*['\"]web_tour\\.tours['\"]\\s-*)\\s-*\\.\\s-*add"
    . odoo-tour-mode))
-(add-to-list 'auto-mode-alist '("^ir.model.access.csv$" . odoo-csv-mode))
-(add-to-list 'auto-mode-alist       '("^ir.access.csv$" . odoo-csv-mode))
+(add-to-list
+ 'magic-mode-alist
+ '("\\(?:.\\|\n\\)*test\\s-*(\\s-*['\"][A-Za-z0-9_ ]+['\"]\\s-*)\\s-*,\\s-*async\\s-*"
+   . odoo-tour-mode))
+(add-to-list 'auto-mode-alist '("\\.test\\.js\\'" . odoo-tour-mode))
+(add-to-list 'auto-mode-alist '("/ir\\(?:\\.model\\)?\\.access\\.csv\\'" . odoo-csv-mode))
 
 
 (provide 'odoo)
