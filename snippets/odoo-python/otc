@@ -1,0 +1,11 @@
+# -*- mode: snippet -*-
+# name: TransactionCase
+# key: otc
+# expand-env: ((yas-indent-line 'fixed))
+# --
+class Test${1:Name}(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        $0

@@ -1,0 +1,15 @@
+# -*- mode: snippet -*-
+# name: graph view
+# key: ograph
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_view_graph" model="ir.ui.view">
+    <field name="name">${2:model.name}.graph</field>
+    <field name="model">$2</field>
+    <field name="arch" type="xml">
+        <graph>
+            <field name="${3:field}"/>
+            <field name="${4:amount}" type="measure"/>$0
+        </graph>
+    </field>
+</record>

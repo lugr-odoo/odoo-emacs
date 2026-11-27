@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Selection
+# key: oselection
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:state} = fields.Selection([('${2:draft}', '${3:Draft}')]$0)

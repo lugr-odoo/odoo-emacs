@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Many2one
+# key: om2o
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:partner_id} = fields.Many2one('${2:res.partner}'$0)

@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Date
+# key: odate
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.Date($0)

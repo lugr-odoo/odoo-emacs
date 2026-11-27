@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Char
+# key: ochar
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.Char($0)

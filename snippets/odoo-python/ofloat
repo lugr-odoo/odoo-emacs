@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Float
+# key: ofloat
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.Float($0)

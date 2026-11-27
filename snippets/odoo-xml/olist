@@ -1,0 +1,14 @@
+# -*- mode: snippet -*-
+# name: list view
+# key: olist
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_view_list" model="ir.ui.view">
+    <field name="name">${2:model.name}.list</field>
+    <field name="model">$2</field>
+    <field name="arch" type="xml">
+        <list>
+            $0
+        </list>
+    </field>
+</record>

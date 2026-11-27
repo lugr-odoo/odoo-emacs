@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Html
+# key: ohtml
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.Html($0)

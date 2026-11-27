@@ -1,0 +1,11 @@
+# -*- mode: snippet -*-
+# name: server action
+# key: oserver
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_action_${2:name}" model="ir.actions.server">
+    <field name="name">${3:Title}</field>
+    <field name="model_id" ref="${4:model_model_name}"/>
+    <field name="state">code</field>
+    <field name="code">${5:action = records.${6:method}()}</field>
+</record>

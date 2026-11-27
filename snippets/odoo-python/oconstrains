@@ -1,0 +1,10 @@
+# -*- mode: snippet -*-
+# name: @api.constrains
+# key: oconstrains
+# expand-env: ((yas-indent-line 'fixed))
+# --
+@api.constrains('${1:field}')
+def _check_$1(self):
+    for record in self:
+        if ${2:condition}:
+            raise ValidationError(self.env._('${3:Message}'))

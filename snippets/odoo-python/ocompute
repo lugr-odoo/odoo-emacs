@@ -1,0 +1,11 @@
+# -*- mode: snippet -*-
+# name: computed field
+# key: ocompute
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.${2:Char}(compute='_compute_$1'$0)
+
+@api.depends('${3:field}')
+def _compute_$1(self):
+    for record in self:
+        record.$1 = ${4:False}

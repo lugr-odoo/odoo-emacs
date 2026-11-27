@@ -1,0 +1,18 @@
+# -*- mode: snippet -*-
+# name: kanban view
+# key: okanban
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_view_kanban" model="ir.ui.view">
+    <field name="name">${2:model.name}.kanban</field>
+    <field name="model">$2</field>
+    <field name="arch" type="xml">
+        <kanban>
+            <templates>
+                <t t-name="card">
+                    $0
+                </t>
+            </templates>
+        </kanban>
+    </field>
+</record>

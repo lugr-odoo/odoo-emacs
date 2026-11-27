@@ -1,0 +1,10 @@
+# -*- mode: snippet -*-
+# name: HttpCase with a tour
+# key: ohttp
+# expand-env: ((yas-indent-line 'fixed))
+# --
+@tagged('post_install', '-at_install')
+class Test${1:Name}(HttpCase):
+
+    def test_${2:tour}(self):
+        self.start_tour('/odoo', '${3:tour_name}', login='${4:admin}')

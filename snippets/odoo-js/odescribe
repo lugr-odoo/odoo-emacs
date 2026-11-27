@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: describe
+# key: odescribe
+# expand-env: ((yas-indent-line 'fixed))
+# --
+describe("${1:name}", () => {
+    $0
+});

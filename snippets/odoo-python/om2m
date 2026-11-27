@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Many2many
+# key: om2m
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:tag_ids} = fields.Many2many('${2:module.tag}'$0)

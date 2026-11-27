@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Binary
+# key: obinary
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.Binary($0)

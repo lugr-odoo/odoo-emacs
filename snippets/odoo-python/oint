@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Integer
+# key: oint
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.Integer($0)

@@ -1,0 +1,10 @@
+# -*- mode: snippet -*-
+# name: models.TransientModel
+# key: otransient
+# expand-env: ((yas-indent-line 'fixed))
+# --
+class ${1:Name}(models.TransientModel):
+    _name = '${2:module.name}'
+    _description = '${3:Description}'
+
+    $0

@@ -1,0 +1,13 @@
+# -*- mode: snippet -*-
+# name: scheduled action
+# key: ocron
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:ir_cron_name}" model="ir.cron">
+    <field name="name">${2:Title}</field>
+    <field name="model_id" ref="${3:model_model_name}"/>
+    <field name="state">code</field>
+    <field name="code">model.${4:_cron_method}()</field>
+    <field name="interval_number">${5:1}</field>
+    <field name="interval_type">${6:days}</field>
+</record>

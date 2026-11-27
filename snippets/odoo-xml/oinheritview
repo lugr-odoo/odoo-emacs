@@ -1,0 +1,15 @@
+# -*- mode: snippet -*-
+# name: inherited view
+# key: oinheritview
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:view_id}_inherit_${2:module}" model="ir.ui.view">
+    <field name="name">${3:model.name}.inherit.$2</field>
+    <field name="model">$3</field>
+    <field name="inherit_id" ref="${4:module.view_id}"/>
+    <field name="arch" type="xml">
+        <xpath expr="${5://field[@name='name']}" position="${6:after}">
+            $0
+        </xpath>
+    </field>
+</record>

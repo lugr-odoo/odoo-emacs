@@ -1,0 +1,9 @@
+# -*- mode: snippet -*-
+# name: tour step
+# key: ostep
+# expand-env: ((yas-indent-line 'fixed))
+# --
+{
+    trigger: "${1:selector}",
+    run: "${2:click}",
+},

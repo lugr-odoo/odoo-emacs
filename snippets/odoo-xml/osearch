@@ -1,0 +1,14 @@
+# -*- mode: snippet -*-
+# name: search view
+# key: osearch
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_view_search" model="ir.ui.view">
+    <field name="name">${2:model.name}.search</field>
+    <field name="model">$2</field>
+    <field name="arch" type="xml">
+        <search>
+            $0
+        </search>
+    </field>
+</record>

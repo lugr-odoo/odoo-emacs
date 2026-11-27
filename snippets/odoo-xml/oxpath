@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: xpath
+# key: oxpath
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<xpath expr="${1://field[@name='name']}" position="${2:after}">
+    $0
+</xpath>

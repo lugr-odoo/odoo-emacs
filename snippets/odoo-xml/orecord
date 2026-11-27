@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: record
+# key: orecord
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:id}" model="${2:model.name}">
+    $0
+</record>

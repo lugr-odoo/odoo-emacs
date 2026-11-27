@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: field
+# key: ofield
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<field name="${1:name}">$0</field>

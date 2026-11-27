@@ -1,0 +1,9 @@
+# -*- mode: snippet -*-
+# name: _sql_constraints
+# key: oconstraint
+# condition: (eq (odoo-convention :constraint) 'sql-constraints)
+# expand-env: ((yas-indent-line 'fixed))
+# --
+_sql_constraints = [
+    ('${1:name_unique}', '${2:UNIQUE(name)}', '${3:Message}'),
+]

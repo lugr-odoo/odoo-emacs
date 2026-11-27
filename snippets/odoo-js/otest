@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: test
+# key: otest
+# expand-env: ((yas-indent-line 'fixed))
+# --
+test("${1:does something}", async () => {
+    $0
+});

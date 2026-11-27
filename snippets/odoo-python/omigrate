@@ -1,0 +1,7 @@
+# -*- mode: snippet -*-
+# name: migrate(cr, version)
+# key: omigrate
+# expand-env: ((yas-indent-line 'fixed))
+# --
+def migrate(cr, version):
+    $0

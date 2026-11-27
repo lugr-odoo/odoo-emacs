@@ -1,0 +1,12 @@
+# -*- mode: snippet -*-
+# name: Hoot test file
+# key: ohoot
+# expand-env: ((yas-indent-line 'fixed))
+# --
+import { describe, expect, test } from "@odoo/hoot";
+
+describe("${1:name}", () => {
+    test("${2:does something}", async () => {
+        $0
+    });
+});

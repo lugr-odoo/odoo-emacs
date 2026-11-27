@@ -1,0 +1,9 @@
+# -*- mode: snippet -*-
+# name: inherited model
+# key: oinherit
+# expand-env: ((yas-indent-line 'fixed))
+# --
+class ${1:Name}(models.Model):
+    _inherit = '${2:module.name}'
+
+    $0

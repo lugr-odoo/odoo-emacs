@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: group
+# key: ogroup
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:group_name}" model="res.groups">
+    <field name="name">${2:Name}</field>$0
+</record>

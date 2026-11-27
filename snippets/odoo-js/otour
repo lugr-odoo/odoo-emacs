@@ -1,0 +1,10 @@
+# -*- mode: snippet -*-
+# name: tour registration
+# key: otour
+# expand-env: ((yas-indent-line 'fixed))
+# --
+registry.category("web_tour.tours").add("${1:tour_name}", {
+    steps: () => [
+        $0
+    ],
+});

@@ -1,0 +1,18 @@
+# -*- mode: snippet -*-
+# name: form view
+# key: oform
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_view_form" model="ir.ui.view">
+    <field name="name">${2:model.name}.form</field>
+    <field name="model">$2</field>
+    <field name="arch" type="xml">
+        <form>
+            <sheet>
+                <group>
+                    $0
+                </group>
+            </sheet>
+        </form>
+    </field>
+</record>

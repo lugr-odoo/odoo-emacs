@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.Monetary
+# key: omonetary
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:amount} = fields.Monetary(currency_field='${2:currency_id}'$0)

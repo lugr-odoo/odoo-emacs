@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: menuitem
+# key: omenu
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<menuitem id="${1:menu_id}" name="${2:Name}" parent="${3:parent_menu_id}" action="${4:action_id}" sequence="${5:10}"/>

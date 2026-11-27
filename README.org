@@ -1,58 +1,163 @@
 #+TITLE: odoo.el
-# Time-stamp: <2026-06-18 11:27:43 odoo>
+# Time-stamp: <2026-11-27 15:56:38 odoo>
 
-A collection of stubs for ideas I'm going to flesh out for dealing with the
-Odoo codebase from Emacs. At least some of them. I hope.
++A collection of stubs for ideas I'm going to flesh out for dealing with the
+Odoo codebase from Emacs. At least some of them. I hope.+
+
+A library for dealing with Odoo codebase from Emacs. It's almost entirely
+vibecoded because I ran out of steam halfway. It's licensed under 0BSD.
+Do whatever you want with it. I don't feel strongly about it.
+
+Minimum requirements:
+- Emacs v30.1+
+- Odoo v18.0+ (adapts to whatever version is checked out)
+
+Optional requirements:
+- [[https://github.com/odoo/odoo-ls][Odoo Language Server]] v1.6.2 :: necessary for =odoo-ls=
+- [[https://github.com/python/typeshed][typeshed]] :: necessary for =odoo-ls=
+- [[https://docs.astral.sh/ruff/][ruff]] v0.16.1 :: necessary for =odoo-lint=
+- [[https://github.com/Fanael/edit-indirect/][edit-indirect.el]] :: allows inline SQL edits in Python
+- csv-mode.el :: automatic visual alignment in CSV
+- [[https://github.com/joaotavora/yasnippet][yasnippet]] :: templates
 
 #+BEGIN_SRC elisp
   ;; Example setup
   (add-to-list 'load-path path-to-this-repo)
   (require 'odoo)
-  (setopt odoo-executable-path (expand-file-name "~/repos/odoo/odoo-bin")
-          odoo-executable-args '("-i" "stock,purchase" "--with-demo"))
-  ;; Then run `odoo-start' and `odoo-stop'.
+  ;; Run `customize-group' for optional settings.
+  ;; Optional features
+  (add-to-list 'odoo-features 'odoo-lint)  ; requires `ruff'
+  (add-to-list 'odoo-features 'odoo-ls)  ; requires `odoo-ls'
+  (odoo-setup)
+  ;; No key is bound by default; pick a prefix for the command map:
+  (keymap-set odoo-mode-map "C-c o" odoo-command-map)
+  ;; Then navigate to an Odoo file. C-c o <
 #+END_SRC
 
-* Features (v0.1) & Roadmap
-  1. [-] =imenu= (and =which-function-mode=[fn:1]) support (works out of the
-         box with Python code)
-    - [-] For JS tours
-      - [X] Indexing tours themselves
-      - [ ] Indexing tour steps for quickly jumping
-      - [ ] Connections between tests and their respetive tours
-    - [ ] For frontend JS
-  2. [-] Inferior process to spawn and control Odoo server from Emacs
-    - [ ] Dwimmery for automagically guessing which tests to run on point (or
-          imenu index -- qv see above) and what modules they require inferred
-          from the parent directory name
-    - [-] ANSI colour output (broken until I figure out how to properly attach
-          =ansi-color-compilation-filter=[fn:1])
-    - [-] Better integration with =compilation-mode= for smart error message
+* Variables
+- =odoo-features= :: List of individual features this library implements.
+  Each of them is a symbol, listed below as sections containing the relevant
+  variables. You can drop the features from the list to disable undesired ones
+  and add the desired optional ones. Since it's read by =odoo-setup=, it must be
+  configured before =odoo-setup= is run.
+
+** =odoo-mode=
+Minor mode for Odoo (Python, JS, XML, CSV) files.
+
+- =odoo-csv-align= :: Whether CSV files (access rights tables) should be
+  automatically visually aligned. (Requires =csv-mode=.) nil by default.
+- =odoo-global-mode= :: Whether =odoo-global-mode= is enabled. (Duh.)
+- =odoo-mode-hook= :: Hook run with =odoo-mode=.
+- =odoo-repositories= :: List of paths to the Odoo repo checkouts.
+
+** =odoo-dispatch=
+=transient= menu for dispatching commands.
+
+** =odoo-find=
+Dwimmery for finding, running, visiting the relevant model, test, tour &c.
+
+** =odoo-run= & =odoo-test=
+Running Odoo in a dedicated interactive buffer.
+
+- =odoo-database-name= :: The default database name for development. Odoo will
+  use the default (perhaps set in your =.odoorc=) if it's nil. Can be a
+  function.
+- =odoo-test-database-name= :: Idem, but specifically for running tests. Except
+  tests will *not* work if it's nil, for your safety.
+- =odoo-executable-args= :: Extra args to pass to the Odoo executable.
+- =odoo-test-extra-args= :: Idem, but for test runs.
+- =odoo-executable-path= :: Uses =odoo-bin= in checkout root if nil.
+- =odoo-process-start-hook= :: Hook run every time an Odoo process launches.
+- =odoo-python-executable= :: Path to the specific Python executable to run
+  =odoo-bin= with.
+- =odoo-run-stop-timeout= :: Seconds to wait after =SIGTERM= before =SIGKILL=.
+
+** =odoo-imenu=
+Automatically populating =imenu=. Also useful for =which-function-mode=.
+
+- =odoo-imenu-extra-expressions= :: In case you want to specify anything
+  further, but the default should be more than adequate.
+
+** =odoo-sql=
+SQL highlighting in Python SQL strings and seamlessly editing in a side buffer
+(requires =edit-indirect=) in =sql-mode=.
+
+- =odoo-sql-fontify= :: Whether SQL highlighting in Python strings (only in
+  =execute()= and =SQL()=) should be done.
+- =odoo-sql-placeholder= :: The face for placeholder strings (=%s=, =%(name)s=,
+  ={...}= &c). Separately specified since it's intended to stand out from the
+  faces =sql-mode-font-lock= sets for the rest of the text.
+- =odoo-sql-product= :: The SQL dialect =sql-mode= should use. There's no reason
+  to set this to anything other than =postgres= unless you have a custom dialect
+  setup.
+
+** =odoo-templates=
+=yasnippet= snippets, as well as generic file templates filled in through
+=auto-insert-mode=.
+
+** =odoo-xref=
+=xref= backend for XML buffers, intended as a fallback when =odoo-ls= is absent.
+
+** =odoo-ls= (disabled by default)
+Odoo Language Server support. Uses =eglot=.
+
+- =odoo-ls-auto-start= :: Whether =odoo-ls= should be started when an Odoo
+  buffer is visited for the first time. Can be annoying if you just wanted to
+  have a quick look, as it takes several seconds to warm up.
+- =odoo-ls-config-file= :: Path to your custom configuration file for =odoo-ls=.
+- =odoo-ls-executable= :: Set if =odoo-ls= isn't in =$PATH=.
+- =odoo-ls-log-level= :: Self-explanatory.
+- =odoo-ls-logs-directory= :: Where =odoo-ls= should dump its logs. Created if
+  nonexistent.
+- =odoo-ls-profile= :: =odools.toml= profile to select. Falls back to default if
+  nil.
+
+** =odoo-lint= (disabled by default)
+For linting. Uses =ruff= and =flymake=.
+
+- =odoo-lint-ruff-executable= :: Set if =ruff= isn't in =$PATH=.
+- =odoo-lint-rules= :: List of custom rules to be passed to flymake.
+
+* Features & Roadmap
+  1. [X] =imenu= (and =which-function-mode=) support
+    - [X] For JS tours
+      - [X] Indexing tours and steps for quickly jumping
+      - [X] Connections between tests and their respective tours
+    - [X] For frontend JS
+  2. [X] Inferior process to spawn and control Odoo server from Emacs
+    - [X] Dwimmery for automagically guessing which tests to run on point (or
+          imenu index -- qv above) and what modules they require inferred from
+          the parent directory name
+    - [X] ANSI colour output
+    - [X] Better integration with =compilation-mode= for smart error message
           handling
-       - [ ] And a keymap for the buffer major-mode
-       - [ ] Clickable hyperlinks for jumping straight to error lines and
+       - [X] And a keymap for the buffer minor mode. You can toggle it to be
+             editable to interact with pdb or Odoo shell.
+       - [X] Clickable hyperlinks for jumping straight to error lines and
              failing tests
-  3. [ ] Snippets and templates
+  3. [X] Snippets and templates for generating new modules and models, inserting
+         XML records of any kind.
+  4. [X] Inheritance-aware smarter metapoint xref jumping (eg between models,
+         related fields, to computes/inverses/onchanges, inside XML) plus eldoc
+         and =completion-at-point= support.
+  5. [X] Automatic Postgres highlighting in strings inside =cr.execute()= and
+         =SQL()=. Can be edited in a separate buffer with =sql-mode= (requires
+         =edit-indirect=).
+  6. [X] Linting (requires =ruff=).
+  7. [X] Behaviour adapting to the current checkout version.
+
 
 * Possible niceties?
   - =project.el= or Projectile support?
-  - Inheritance-aware smarter metapoint xref jumping (eg between models, related
-    fields, to computes/inverses/onchanges, eldoc and completion-at-point
   - Smart, XPath-based XML search (Until then, [[https://gist.github.com/lugr-odoo/35f7fe383dceb9a45cb20085de7ec592][see my other tool]].)
   - Miscellaneous tools for reaching under the hood into =ir.model.*= for stuff
-    like looking up security access (hopefully by making use ofexisting tools in
-    the monorepo without reinventing the wheel)
-  - Migration scripts could benefit from regional major mode changes for
-    =sql-mode= in =cr.execute()= regions (like with =edit-indirect.el=).
+    like looking up security access (hopefully by making use of existing tools
+    in the monorepo without reinventing the wheel)
   - Maybe per-module linting integration to suit each team's taste? I dunno.
   - Maybe some Python hooks to facilitate this? But the low-level API isn't very
     stable.
   - Maybe rudimentary Postgres integration? Would be nice to cleverly handle a
     pool of disposable database instances to hash out fresh ones for testing.
-
-
-[fn:1] My version of Emacs (v29.3) might be too old for this, at least until the
-Ubuntu 26.04 LTS upgrade rolls around this August.
 
 -----
 

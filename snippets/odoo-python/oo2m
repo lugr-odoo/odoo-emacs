@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: fields.One2many
+# key: oo2m
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:line_ids} = fields.One2many('${2:module.line}', '${3:parent_id}'$0)

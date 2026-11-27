@@ -1,0 +1,6 @@
+# -*- mode: snippet -*-
+# name: related field
+# key: orelated
+# expand-env: ((yas-indent-line 'fixed))
+# --
+${1:name} = fields.${2:Char}(related='${3:partner_id.name}'$0)

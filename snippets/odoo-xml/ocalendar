@@ -1,0 +1,14 @@
+# -*- mode: snippet -*-
+# name: calendar view
+# key: ocalendar
+# expand-env: ((yas-indent-line 'fixed))
+# --
+<record id="${1:model_name}_view_calendar" model="ir.ui.view">
+    <field name="name">${2:model.name}.calendar</field>
+    <field name="model">$2</field>
+    <field name="arch" type="xml">
+        <calendar date_start="${3:date}">
+            $0
+        </calendar>
+    </field>
+</record>

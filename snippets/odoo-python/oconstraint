@@ -1,0 +1,10 @@
+# -*- mode: snippet -*-
+# name: models.Constraint
+# key: oconstraint
+# condition: (eq (odoo-convention :constraint) 'models)
+# expand-env: ((yas-indent-line 'fixed))
+# --
+_${1:name_unique} = models.Constraint(
+    '${2:UNIQUE(name)}',
+    '${3:Message}',
+)

@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: inverse method
+# key: oinverse
+# expand-env: ((yas-indent-line 'fixed))
+# --
+def _inverse_${1:name}(self):
+    for record in self:
+        $0

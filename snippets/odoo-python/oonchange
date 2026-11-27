@@ -1,0 +1,8 @@
+# -*- mode: snippet -*-
+# name: @api.onchange
+# key: oonchange
+# expand-env: ((yas-indent-line 'fixed))
+# --
+@api.onchange('${1:field}')
+def _onchange_$1(self):
+    $0

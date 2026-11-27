@@ -1,0 +1,7 @@
+# -*- mode: snippet -*-
+# name: ir.access.csv line
+# key: oaccess
+# condition: (equal (file-name-nondirectory (buffer-file-name)) "ir.access.csv")
+# expand-env: ((yas-indent-line 'fixed))
+# --
+access_${1:model_name}_${2:user},${3:model_name user},${4:model.name},${5:base.group_user},${6:cru},$0
