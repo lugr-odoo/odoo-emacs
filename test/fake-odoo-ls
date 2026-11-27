@@ -1,0 +1,7 @@
+#!/bin/sh
+# Fake odoo_ls_server for the doctor's tests: only answers --version, with
+# the version in FAKE_ODOO_LS_VERSION (default 1.6.2).
+case "$1" in
+  --version) echo "odoo_ls_server ${FAKE_ODOO_LS_VERSION:-1.6.2}" ;;
+  *) exit 1 ;;
+esac

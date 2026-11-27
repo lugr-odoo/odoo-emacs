@@ -1,0 +1,25 @@
+#!/bin/sh
+# Fake odoo-bin for odoo-run and odoo-test tests: prints its arguments, a
+# coloured log line and a Python traceback.  With --wait, reads one line
+# of input (like a debugger prompt), then idles until interrupted.  With
+# --test-tags, also reports one failed test and Odoo's summary line.
+trap 'echo "Stopping gracefully"; exit 0' INT
+echo "ARGS: $*"
+printf '2026-11-19 10:00:00,000 4242 \033[1;32m\033[1;49mINFO\033[0m db odoo: hello\n'
+echo 'Traceback (most recent call last):'
+echo '  File "/tmp/odoo-run-test/models.py", line 3, in compute'
+echo 'ValueError: boom'
+case " $* " in
+  *" --test-tags "*)
+    echo "2026-11-19 10:00:01,000 4242 ERROR db odoo.addons.fixture_mod.tests.test_fixture: FAIL: TestFixture.test_other"
+    echo "2026-11-19 10:00:02,000 4242 ERROR db odoo.tests.result: 1 failed, 0 error(s) of 2 tests when loading database 'db'"
+    ;;
+esac
+case " $* " in
+  *" --wait "*)
+    echo "(Pdb) "
+    read -r line
+    echo "GOT: $line"
+    while true; do sleep 0.1; done
+    ;;
+esac

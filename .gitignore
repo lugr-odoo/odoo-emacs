@@ -1,0 +1,4 @@
+*.elc
+/.cache
+/development_log.org
+

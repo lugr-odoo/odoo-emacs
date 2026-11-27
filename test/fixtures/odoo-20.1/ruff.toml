@@ -1,0 +1,5 @@
+# Fixture for odoo-lint, shaped like Odoo's own ruff.toml
+# for ruff version 0.0.1 (or higher)
+
+[lint]
+select = ["F401"]

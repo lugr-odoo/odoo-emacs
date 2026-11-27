@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake odoo-bin for tests.
+exit 0
