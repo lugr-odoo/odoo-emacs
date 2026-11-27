@@ -8,12 +8,15 @@
 
 ;; Layer 0 of odoo.el: pure functions answering "where am I?" questions
 ;; about the Odoo checkout a file belongs to (root, module, version, kind
-;; of file) plus the table of version-specific conventions.  Nothing here
-;; has side effects, and nothing here depends on another odoo-* file.
+;; of file, the module dependency graph) plus the table of
+;; version-specific conventions.  Nothing here has side effects, and
+;; nothing here depends on another odoo-* file.
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'seq)
+(require 'subr-x)
 
 (defgroup odoo nil
   "Support for the Odoo codebase."
@@ -31,8 +34,10 @@ the loop restart from the same place forever."
 ;;;; Conventions
 
 (defconst odoo-conventions
-  '(((18 0) :constraint sql-constraints)
-    ((18 1) :constraint models))
+  '(((18 0) :constraint sql-constraints :implicit-base nil :test-module-order nil)
+    ((18 1) :constraint models :implicit-base nil :test-module-order nil)
+    ((18 2) :constraint models :implicit-base t :test-module-order nil)
+    ((18 3) :constraint models :implicit-base t :test-module-order t))
   "Version-specific Odoo conventions.
 Each entry is (VERSION . PLIST), VERSION a list (MAJOR MINOR), so that
 saas versions such as 18.1 (`saas~18.1') get their own entries.  A
@@ -45,7 +50,14 @@ entry is read.  Keys:
 
   :constraint  how a model declares SQL constraints: `sql-constraints'
                for the `_sql_constraints' list, `models' for
-               `models.Constraint' attributes (saas-18.1 on).")
+               `models.Constraint' attributes (saas-18.1 on).
+  :implicit-base
+               non-nil when a module with an empty or no `depends'
+               depends on `base', and `base' loads before every other
+               module (saas-18.2 on).
+  :test-module-order
+               non-nil when a `test_' module loads right after the last
+               loaded of its dependencies (saas-18.3 on).")
 
 (defvar odoo--warned-versions nil
   "Unsupported major versions already warned about.")
@@ -255,6 +267,174 @@ in `odoo-root'."
                 (t 'js)))
          ((equal ext "xml")
           (if (string-prefix-p "/static/" rel) 'xml 'data-xml)))))))
+
+
+;;;; Module graph
+
+(cl-defstruct (odoo-module-graph (:constructor odoo--make-module-graph)
+                                 (:copier nil))
+  "The modules of a checkout's repositories, and their dependencies."
+  (directories nil :documentation "Hash table: module name to directory.")
+  (depends nil :documentation "Hash table: module name to direct dependencies.")
+  (shadowed nil :documentation "Hash table: module name to the directories
+of other modules of that name, found after the one in `directories'.")
+  (implicit-base nil :documentation "The convention `:implicit-base'.")
+  (test-module-order nil :documentation "The convention `:test-module-order'."))
+
+(defun odoo-addons-directories (&optional file)
+  "Return the addons directories of the repositories searched from FILE.
+For each of `odoo-search-directories' and the git repositories directly
+in them (`odoo-repository-roots'): its `odoo/addons' and `addons'
+directories, and itself, as in a flat repository such as enterprise;
+those that exist.  FILE defaults as in `odoo-root'."
+  (seq-filter #'file-directory-p
+              (seq-mapcat (lambda (repo)
+                            (list (expand-file-name "odoo/addons/" repo)
+                                  (expand-file-name "addons/" repo)
+                                  (file-name-as-directory repo)))
+                          (odoo-repository-roots (odoo-search-directories file)))))
+
+(defun odoo--manifest-depends (text)
+  "Return the `depends' list of manifest TEXT, as written; nil without one.
+Lines that are comments are ignored, also inside the list."
+  (let ((text (replace-regexp-in-string "^[ \t]*#.*$" "" text)))
+    (when (string-match "[\"']depends[\"'][ \t\n]*:[ \t\n]*[[(]\\([^])]*\\)[])]"
+                        text)
+      (let ((list (match-string 1 text))
+            (start 0)
+            names)
+        (while (string-match "[\"']\\([^\"'\n]+\\)[\"']" list start)
+          (push (match-string 1 list) names)
+          (setq start (match-end 0)))
+        (nreverse names)))))
+
+(defun odoo-module-graph (&optional file)
+  "Return the module graph of the repositories searched from FILE.
+The modules are the directories holding a `__manifest__.py' in
+`odoo-addons-directories'; of two with the same name, the first found
+wins, as in an addons path (see `odoo-module-shadowed').  Every
+manifest is read on each call.  Dependencies are as Odoo sees them: see
+the `:implicit-base' convention.  FILE defaults as in `odoo-root'."
+  (let* ((root (odoo-root file))
+         (version (and root (odoo-version root)))
+         (directories (make-hash-table :test #'equal))
+         (depends (make-hash-table :test #'equal))
+         (shadowed (make-hash-table :test #'equal))
+         (implicit-base (odoo-convention :implicit-base version)))
+    (with-temp-buffer
+      (dolist (addons (odoo-addons-directories file))
+        (dolist (dir (directory-files addons t "\\`[^.]"))
+          (let* ((manifest (expand-file-name "__manifest__.py" dir))
+                 (name (file-name-nondirectory dir))
+                 (dir (file-name-as-directory dir))
+                 (first (gethash name directories)))
+            (cond
+             ((not (file-regular-p manifest)))
+             ((equal first dir))
+             (first (push dir (gethash name shadowed)))
+             (t
+              (erase-buffer)
+              (insert-file-contents manifest)
+              (let ((deps (odoo--manifest-depends (buffer-string))))
+                (puthash name dir directories)
+                (puthash name (if (and implicit-base (null deps) (not (equal name "base")))
+                                  (list "base")
+                                deps)
+                         depends))))))))
+    (maphash (lambda (name dirs) (puthash name (nreverse dirs) shadowed)) shadowed)
+    (odoo--make-module-graph
+     :directories directories :depends depends :shadowed shadowed
+     :implicit-base implicit-base
+     :test-module-order (odoo-convention :test-module-order version))))
+
+(defun odoo-module-directory (graph name)
+  "Return the directory of module NAME in GRAPH, or nil."
+  (gethash name (odoo-module-graph-directories graph)))
+
+(defun odoo-module-depends (graph name)
+  "Return the direct dependencies of module NAME in GRAPH."
+  (gethash name (odoo-module-graph-depends graph)))
+
+(defun odoo-module-missing-depends (graph name)
+  "Return the direct dependencies of module NAME missing from GRAPH.
+Odoo cannot install NAME while there are any."
+  (seq-remove (lambda (dep) (odoo-module-directory graph dep))
+              (odoo-module-depends graph name)))
+
+(defun odoo-module-shadowed (graph name)
+  "Return the directories of the other modules named NAME, ignored by GRAPH.
+They come after `odoo-module-directory' in `odoo-addons-directories',
+in that order."
+  (gethash name (odoo-module-graph-shadowed graph)))
+
+(defun odoo--module-key (graph name memo)
+  "Return (DEPTH ORDER-NAME), the place of module NAME in GRAPH's load order.
+As in Odoo's module graph: DEPTH is the length of the longest path to a
+module without dependencies, and ORDER-NAME is NAME; but with the
+convention `:test-module-order', a `test_' module takes the DEPTH of
+its last dependency, and its ORDER-NAME followed by a space and NAME.
+Dependencies missing from GRAPH, and the edge closing a cycle, are
+ignored.  Keys are memoized in the hash table MEMO."
+  (or (gethash name memo)
+      (progn
+        ;; Seen again before being done: a cycle.
+        (puthash name (list 0 name) memo)
+        (let* ((keys (mapcar (lambda (dep) (odoo--module-key graph dep memo))
+                             (seq-filter (lambda (dep) (odoo-module-directory graph dep))
+                                         (odoo-module-depends graph name))))
+               (last (car (sort keys :reverse t))))
+          (puthash name
+                   (cond ((null last) (list 0 name))
+                         ((and (odoo-module-graph-test-module-order graph)
+                               (string-prefix-p "test_" name))
+                          (list (car last) (concat (cadr last) " " name)))
+                         (t (list (1+ (car last)) name)))
+                   memo)))))
+
+(defun odoo-module-order (graph names)
+  "Return the module NAMES in Odoo's load order, as in GRAPH.
+That is `base' first with the convention `:implicit-base', then by
+depth and name (see `odoo--module-key').  Names missing from GRAPH come
+last, by name."
+  (let ((memo (make-hash-table :test #'equal)))
+    (sort names
+          :key (lambda (name)
+                 (cond ((not (odoo-module-directory graph name)) (list 2 0 name))
+                       ((and (odoo-module-graph-implicit-base graph)
+                             (not (equal name "base")))
+                        (cons 1 (odoo--module-key graph name memo)))
+                       (t (cons 0 (odoo--module-key graph name memo))))))))
+
+(defun odoo-module-dependencies (graph name)
+  "Return the modules NAME depends on in GRAPH, directly or not, in load order.
+Dependencies missing from GRAPH are left out."
+  (let ((seen (make-hash-table :test #'equal))
+        (todo (list name)))
+    (while todo
+      (dolist (dep (odoo-module-depends graph (pop todo)))
+        (when (and (odoo-module-directory graph dep) (not (gethash dep seen)))
+          (puthash dep t seen)
+          (push dep todo))))
+    (remhash name seen)
+    (odoo-module-order graph (hash-table-keys seen))))
+
+(defun odoo-module-dependents (graph name &optional all)
+  "Return the modules of GRAPH depending on module NAME, in load order.
+Only those depending on it directly, unless ALL is non-nil."
+  (let ((dependents (make-hash-table :test #'equal))
+        (seen (make-hash-table :test #'equal))
+        (todo (list name)))
+    (maphash (lambda (module deps)
+               (dolist (dep deps)
+                 (push module (gethash dep dependents))))
+             (odoo-module-graph-depends graph))
+    (while todo
+      (dolist (module (gethash (pop todo) dependents))
+        (unless (gethash module seen)
+          (puthash module t seen)
+          (when all (push module todo)))))
+    (remhash name seen)
+    (odoo-module-order graph (hash-table-keys seen))))
 
 (provide 'odoo-core)
 
