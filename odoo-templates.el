@@ -15,7 +15,8 @@
 ;;   yasnippet is optional: it is looked up when an Odoo buffer is set
 ;;   up, never at load time.
 ;; - File templates: static text for a new manifest, model, test,
-;;   migration, tour, Hoot test, access CSV or data XML file.  They
+;;   migration or upgrade script, tour, Hoot test, access CSV or data
+;;   XML file.  They
 ;;   fill a new empty file through Emacs's `auto-insert-mode', which
 ;;   you turn on yourself; `odoo-global-mode' adds the entry to
 ;;   `auto-insert-alist'.  No yasnippet needed.

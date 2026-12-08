@@ -93,9 +93,10 @@
     (search-forward "expect(1)")
     (should (equal (odoo-test-test--tags 'point)
                    '(":WebSuite.test_unit_desktop[@fixture_mod/fixture/fixture suite/first test]")))
-    ;; Installed and updated, as for Python tests: Hoot runs everything
-    ;; when the selected test's module is not installed.
-    (should (equal (plist-get (odoo-test-target 'point) :modules) '("fixture_mod")))
+    ;; No -i/-u, which would leave out the Hoot suites of `web'; the
+    ;; module is installed only when Hoot did not load the test.
+    (should-not (plist-get (odoo-test-target 'point) :modules))
+    (should (equal (plist-get (odoo-test-target 'point) :install) '("fixture_mod")))
     (search-forward "expect(true)")
     (should (equal (odoo-test-test--tags 'point)
                    '(":WebSuite.test_unit_desktop[@fixture_mod/fixture/top-level test]")))
@@ -337,6 +338,58 @@
           (when-let* ((p (get-buffer-process b)))
             (set-process-query-on-exit-flag p nil) (delete-process p))
           (kill-buffer b))))))
+
+(ert-deftest odoo-test-test-hoot-installs-and-reruns ()
+  ;; The fake odoo-bin plays Hoot not finding a test of a module that is
+  ;; not installed, then running everything until stopped.
+  (let* ((state (make-temp-file "fake-odoo-state" t))
+         (process-environment (cons (concat "FAKE_ODOO_STATE=" state) process-environment))
+         (odoo-executable-path (expand-file-name "fake-odoo-bin" odoo-test-test--dir))
+         (odoo-executable-args nil) (odoo-python-executable nil) (odoo-test-extra-args nil)
+         (odoo-test-database-name "testdb") (odoo-database-name "devdb")
+         (odoo-run-stop-timeout 5)
+         (odoo-test--last nil)
+         (display-buffer-overriding-action '(display-buffer-no-window (allow-no-window . t)))
+         (messages nil)
+         (wait-for (lambda (buf text)
+                     (let ((deadline (+ (float-time) 15)))
+                       (while (and (not (with-current-buffer buf
+                                          (save-excursion (goto-char (point-min))
+                                                          (search-forward text nil t))))
+                                   (< (float-time) deadline))
+                         (accept-process-output nil 0.05)))
+                     (with-current-buffer buf
+                       (save-excursion (goto-char (point-min)) (search-forward text nil t))))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'message)
+                   (lambda (fmt &rest args) (push (apply #'format-message fmt args) messages))))
+          (odoo-test-test--in "20.1" "static/tests/fixture.test.js"
+            (search-forward "expect(1)")
+            (let ((buf (odoo-test-dwim)))
+              ;; Stopped, installed, run again: the buffer ends with the test run.
+              (should (funcall wait-for buf "[HOOT] Test suite succeeded"))
+              (should (member "Hoot did not load the test: installing fixture_mod, then running it again"
+                              messages))
+              (should (file-exists-p (expand-file-name "fixture_mod" state)))
+              (with-current-buffer buf
+                (goto-char (point-min))
+                (should (looking-at-p (regexp-quote "$ ")))
+                (should (search-forward "ARGS: -d testdb --test-tags :WebSuite.test_unit_desktop[" nil t))
+                (should-not odoo-test--retry)
+                (should-not (memq #'odoo-test--after-install odoo-run-exit-functions)))
+              ;; Installed now: the next run goes straight through.
+              (setq messages nil)
+              (let ((deadline (+ (float-time) 5)))
+                (while (and (process-live-p (get-buffer-process buf)) (< (float-time) deadline))
+                  (accept-process-output nil 0.05)))
+              (with-temp-buffer (odoo-test-rerun))
+              (should (funcall wait-for buf "[HOOT] Test suite succeeded"))
+              (should-not (seq-find (lambda (m) (string-prefix-p "Hoot did not load" m)) messages)))))
+      (when-let* ((b (get-buffer "*odoo-test: testdb*")))
+        (when-let* ((p (get-buffer-process b)))
+          (set-process-query-on-exit-flag p nil) (delete-process p))
+        (kill-buffer b))
+      (delete-directory state t))))
 
 (provide 'odoo-test-test)
 

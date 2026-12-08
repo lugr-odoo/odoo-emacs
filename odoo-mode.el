@@ -7,13 +7,20 @@
 ;;; Commentary:
 
 ;; Layer 1 of odoo.el: `odoo-mode', a buffer-local minor mode layered on
-;; top of whatever major mode visits a file inside an Odoo module.
+;; top of whatever major mode visits a file of an Odoo module, a Python
+;; file of the framework or of an upgrade path, or a Dired buffer of an
+;; Odoo checkout (see `odoo-mode-maybe').
 ;;
 ;; Features do not hook into the mode directly.  They register a setup
 ;; function per kind of file with `odoo-mode-register'.  Each registered
 ;; function runs in isolation: if it signals an error, the error is
 ;; reported and the remaining functions still run, so one broken feature
 ;; never prevents `odoo-mode' from enabling.
+;;
+;; `odoo-edit-string-dwim' edits code embedded in a string (SQL in
+;; Python, XML in Hoot tests) in a buffer of its language, through the
+;; edit-indirect package.  Layers say which strings it is offered, per
+;; kind of file, through `odoo-edit-string-functions'.
 
 ;;; Code:
 
@@ -99,7 +106,7 @@ Like `odoo-file-kind', but a `js' file that registers a tour counts as a
 
 ;;;###autoload
 (define-minor-mode odoo-mode
-  "Minor mode for files belonging to an Odoo module."
+  "Minor mode for the files of Odoo; see `odoo-mode-maybe' for which."
   :lighter " Odoo"
   :keymap odoo-mode-map
   :group 'odoo

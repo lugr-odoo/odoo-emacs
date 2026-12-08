@@ -27,9 +27,11 @@
 ;;   a `WebSuite.test_unit_desktop[@module/path/...]' parameter, plus
 ;;   the same for `MobileWebSuite.test_unit_mobile' when a `mobile' tag
 ;;   is in play.  Hoot tests run from the `web' module for all installed
-;;   modules; the file's module is given to `-i'/`-u' as for Python
-;;   tests, since Hoot ignores a selected test it has not loaded and runs
-;;   them all;
+;;   modules, so no `-i'/`-u' is given: Odoo would then only collect the
+;;   tests of the modules given.  Hoot ignores a selected test it has
+;;   not loaded, as when its module is not installed, and runs them all:
+;;   when it says so, the run is stopped, the module installed, and the
+;;   test run again;
 ;; - tours: the Python tests starting the tour at point (or every tour
 ;;   of the file), found by searching `odoo-search-directories' (the
 ;;   checkout, or `odoo-repositories') for `start_*tour(' calls naming it.
@@ -70,7 +72,7 @@ the development one."
   "Regexp matching Odoo's test summary.")
 
 (defvar odoo-test--last nil
-  "Plist (:buffer-name :directory :command) of the last test command run.")
+  "Plist of the last test command run, as `odoo-test--start' takes it.")
 
 
 ;;;; Python tests
@@ -193,9 +195,12 @@ nearest enclosing literal one is used instead."
     (list :tags (mapcar (lambda (suite)
                           (format ":%s[%s]" suite (odoo-test--hoot-escape full)))
                         (odoo-test--hoot-suites selected blocks))
-          ;; Hoot only loads the test files of installed modules, and runs
-          ;; everything when the selected test is not among them.
-          :modules (list (odoo-module-name))
+          ;; Not given to `-i'/`-u': Odoo then only collects the
+          ;; post-install tests of the modules it installed or updated,
+          ;; and the Hoot suites are tests of `web'.  Installed only if
+          ;; Hoot finds no such test, see `odoo-test--watch-missing'.
+          :modules nil
+          :install (list (odoo-module-name))
           :label full)))
 
 
@@ -405,6 +410,13 @@ input keeps it."
     ;; Odoo's configuration decide.
     (if ask (odoo-run-database 'default database) database)))
 
+(defconst odoo-test--hoot-missing "Test runner did not find job with ID"
+  "What Hoot logs when a selected test is not loaded, before running them all.")
+
+(defvar-local odoo-test--retry nil
+  "The run of this buffer (see `odoo-test--start') to retry after installing.
+Non-nil while its output is watched, then while its modules install.")
+
 (defun odoo-test--run (scope &optional edit)
   "Run the test cases of SCOPE, editing the database and command if EDIT."
   (let* ((target (odoo-test-target scope))
@@ -418,11 +430,70 @@ input keeps it."
                      (read-shell-command "Run Odoo tests: "
                                          (odoo-run--command-string command)))))
     (message "Testing %s" (plist-get target :label))
-    (let ((buffer (odoo-run-in-buffer name command directory)))
-      (when buffer
-        (setq odoo-test--last (list :buffer-name (buffer-name buffer)
-                                    :directory directory :command command)))
-      (odoo-test--watch buffer))))
+    (odoo-test--start (list :buffer-name name :directory directory :command command
+                            :install (plist-get target :install)
+                            :database database :root root))))
+
+(defun odoo-test--start (run)
+  "Start RUN, a plist (:buffer-name :directory :command :install :database :root).
+:INSTALL lists the modules to install, then run the command again, if
+Hoot says it has not loaded the selected test.  Return the buffer, or nil."
+  (let ((buffer (odoo-run-in-buffer (plist-get run :buffer-name)
+                                    (plist-get run :command)
+                                    (plist-get run :directory))))
+    (when buffer
+      (setq odoo-test--last (plist-put (copy-sequence run) :buffer-name (buffer-name buffer)))
+      (with-current-buffer buffer
+        (remove-hook 'odoo-run-exit-functions #'odoo-test--after-install t)
+        (setq odoo-test--retry (and (plist-get run :install) run))
+        (if odoo-test--retry
+            (add-hook 'comint-output-filter-functions #'odoo-test--watch-missing nil t)
+          (remove-hook 'comint-output-filter-functions #'odoo-test--watch-missing t))))
+    (odoo-test--watch buffer)))
+
+(defun odoo-test--watch-missing (_string)
+  "Stop the run, then install, when Hoot reports the test was not loaded.
+For `comint-output-filter-functions'.  Stopping waits for the process,
+which a process filter must not do, so it happens right after."
+  (when (and odoo-test--retry
+             (save-excursion
+               (goto-char (point-max))
+               (search-backward odoo-test--hoot-missing
+                                (max (point-min) (- comint-last-output-start
+                                                    (length odoo-test--hoot-missing)))
+                                t)))
+    (remove-hook 'comint-output-filter-functions #'odoo-test--watch-missing t)
+    (run-at-time 0 nil #'odoo-test--install (current-buffer))))
+
+(defun odoo-test--install (buffer)
+  "Stop the test run of BUFFER and install the modules of its retried run."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when-let* ((run odoo-test--retry)
+                  (modules (string-join (plist-get run :install) ",")))
+        (when-let* ((process (get-buffer-process buffer)))
+          (odoo-run--stop-process process))
+        (message "Hoot did not load the test: installing %s, then running it again"
+                 modules)
+        (remove-hook 'odoo-run-exit-functions #'odoo-test--report t)
+        (add-hook 'odoo-run-exit-functions #'odoo-test--after-install nil t)
+        (odoo-run--start buffer
+                         (odoo-run-command (list "-i" modules "--stop-after-init" "--workers=0")
+                                           (plist-get run :database) (plist-get run :root))
+                         (plist-get run :directory))))))
+
+(defun odoo-test--after-install (process)
+  "Run the test again once PROCESS has installed its modules.
+For `odoo-run-exit-functions'.  The run is not watched again, so a test
+still not found runs them all instead of looping."
+  (remove-hook 'odoo-run-exit-functions #'odoo-test--after-install t)
+  (let ((run odoo-test--retry))
+    (setq odoo-test--retry nil)
+    (if (not (eq (process-exit-status process) 0))
+        (message "Installing %s failed; see %s"
+                 (string-join (plist-get run :install) ",") (buffer-name))
+      (odoo-test--watch (odoo-run--start (current-buffer) (plist-get run :command)
+                                         (plist-get run :directory))))))
 
 ;;;###autoload
 (defun odoo-test-dwim (&optional edit)
@@ -451,9 +522,7 @@ argument EDIT, ask for the database and edit the command first."
   (interactive)
   (unless odoo-test--last
     (user-error "No test has been run yet"))
-  (odoo-test--watch (odoo-run-in-buffer (plist-get odoo-test--last :buffer-name)
-                                        (plist-get odoo-test--last :command)
-                                        (plist-get odoo-test--last :directory))))
+  (odoo-test--start odoo-test--last))
 
 ;;;###autoload
 (defun odoo-test-failures ()

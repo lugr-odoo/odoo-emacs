@@ -10,7 +10,8 @@
 ;; commands of the other layers.  Its header shows what the DWIM
 ;; commands resolved (module, version, database, test at point) before
 ;; anything runs.  A command is only listed when its layer is loaded, so
-;; a layer that failed to load just disappears from the menu.
+;; a layer that failed to load just disappears from the menu; editing a
+;; string is listed when a loaded layer offers strings in this buffer.
 
 ;;; Code:
 

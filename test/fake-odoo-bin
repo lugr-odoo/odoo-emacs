@@ -3,8 +3,31 @@
 # coloured log line and a Python traceback.  With --wait, reads one line
 # of input (like a debugger prompt), then idles until interrupted.  With
 # --test-tags, also reports one failed test and Odoo's summary line.
+#
+# With $FAKE_ODOO_STATE, a directory: `-i MODULE' records MODULE there as
+# installed, and a Hoot run (`WebSuite' in --test-tags) for a module not
+# recorded says Hoot did not find the test, then runs on, as the whole
+# suite would, until interrupted.
 trap 'echo "Stopping gracefully"; exit 0' INT
 echo "ARGS: $*"
+if [ -n "$FAKE_ODOO_STATE" ]; then
+  previous=
+  for arg in "$@"; do
+    [ "$previous" = "-i" ] && touch "$FAKE_ODOO_STATE/$arg"
+    previous=$arg
+  done
+  case " $* " in
+    *"WebSuite"*"[@"*)
+      module=$(echo "$*" | sed 's/.*\[@\([a-z_]*\).*/\1/')
+      if [ ! -e "$FAKE_ODOO_STATE/$module" ]; then
+        echo "2026-11-19 10:00:01,000 4242 WARNING db odoo.tests.browser: Test runner did not find job with ID \"0badc0de\": it has been ignored from the current run"
+        while true; do sleep 0.1; done
+      fi
+      echo "2026-11-19 10:00:01,000 4242 INFO db odoo.tests.browser: [HOOT] Test suite succeeded"
+      exit 0
+      ;;
+  esac
+fi
 printf '2026-11-19 10:00:00,000 4242 \033[1;32m\033[1;49mINFO\033[0m db odoo: hello\n'
 echo 'Traceback (most recent call last):'
 echo '  File "/tmp/odoo-run-test/models.py", line 3, in compute'

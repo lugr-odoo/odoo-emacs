@@ -22,8 +22,10 @@
 ;;   (odoo-setup)
 ;;
 ;; Layers (see development_log.org for the design):
-;;   odoo-core       checkout, module, version and file-kind detection
-;;   odoo-mode       the `odoo-mode' minor mode and its feature registry
+;;   odoo-core       checkout, module, version, file-kind and upgrade-path
+;;                   detection, the module dependency graph
+;;   odoo-mode       the `odoo-mode' minor mode, its feature registry, and
+;;                   editing code embedded in strings (needs edit-indirect)
 ;;   odoo-js         syntactic parsing of tours and Hoot tests
 ;;   odoo-imenu      imenu for tours, Hoot tests and data XML
 ;;   odoo-run        run Odoo in a comint buffer
@@ -35,7 +37,8 @@
 ;;   odoo-lint       ruff and in-house rules        (optional, ruff)
 ;;   odoo-templates  snippets, file templates, new module and model
 ;;                   (snippets need yasnippet)
-;;   odoo-sql        highlight and edit SQL strings (editing needs edit-indirect)
+;;   odoo-sql        highlight SQL strings in Python, find them for editing
+;;   odoo-js-xml     highlight XML strings in Hoot tests, find them for editing
 
 ;;; Code:
 

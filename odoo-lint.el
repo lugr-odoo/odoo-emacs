@@ -20,8 +20,8 @@
 ;; Warnings of either can be silenced on their line with `# noqa' or
 ;; `# noqa: CODE'.  Neither reports anything while `smerge-mode' is on,
 ;; so a file with conflict markers shows smerge's highlighting rather
-;; than syntax errors.  odoo-ls diagnostics, when odoo-ls runs, come through
-;; eglot's own backend, next to these.
+;; than syntax errors.  odoo-ls diagnostics, when odoo-ls runs, come
+;; through eglot's own backend, next to these.
 
 ;;; Code:
 
