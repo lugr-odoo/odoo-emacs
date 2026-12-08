@@ -64,6 +64,14 @@ class SaleOrderLine(models.Model):
                                (funcall content "tests/test_flow.py")))
       (should (equal (funcall content "migrations/1.1/pre-x.py")
                      "def migrate(cr, version):\n    pass\n"))
+      ;; Upgrade scripts too, but not the other files of an upgrade path.
+      (let ((upgrade (expand-file-name "fixtures/upgrade/migrations/fixture_mod/1.1/"
+                                       odoo-templates-test--dir)))
+        (should (equal (odoo-templates-file-content (concat upgrade "post-new.py"))
+                       "def migrate(cr, version):\n    pass\n"))
+        (should (string-match-p odoo-templates--auto-insert-regexp
+                                (concat upgrade "post-new.py")))
+        (should-not (odoo-templates-file-content (concat upgrade "helper.py"))))
       (should (string-match-p "add(\"my_tour\", {"
                               (funcall content "static/tests/tours/my_tour.js")))
       (should (string-prefix-p "import { describe, expect, test }"

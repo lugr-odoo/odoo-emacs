@@ -141,8 +141,8 @@ loaded are left out."
      :if (lambda () (featurep 'odoo-templates)))
     ("i" "Insert record" odoo-insert-record
      :if (lambda () (featurep 'odoo-templates)))
-    ("'" "Edit SQL" odoo-sql-edit-dwim
-     :if (lambda () (featurep 'odoo-sql)))]
+    ("'" "Edit SQL/XML string" odoo-edit-string-dwim
+     :if (lambda () odoo-edit-string-functions))]
    ["Language server"
     :if (lambda () (featurep 'odoo-ls))
     ("l" "Start odoo-ls" odoo-ls-start)

@@ -5,11 +5,15 @@ EMACS ?= emacs
 EXTRA_LOAD_PATH ?=
 
 LAYERS = odoo odoo-core odoo-mode odoo-js odoo-imenu odoo-run odoo-test odoo-xref \
-         odoo-find odoo-ls odoo-lint odoo-templates odoo-sql odoo-dispatch
+         odoo-find odoo-ls odoo-lint odoo-templates odoo-sql odoo-js-xml odoo-dispatch
 TESTS  = $(wildcard test/*-test.el)
 
 LOAD_PATH = -L . $(foreach d,$(subst :, ,$(EXTRA_LOAD_PATH)),-L $(d))
-BATCH     = $(EMACS) -Q --batch $(LOAD_PATH)
+# -Q still loads natively compiled files from ~/.emacs.d/eln-cache, which
+# the user's own Emacs may have built against other library versions
+# (a newer transient, say): keep only Emacs's own, and compile none.
+NO_ELN    = --eval '(setq native-comp-eln-load-path (last (bound-and-true-p native-comp-eln-load-path)) native-comp-jit-compilation nil)'
+BATCH     = $(EMACS) -Q --batch $(NO_ELN) $(LOAD_PATH)
 
 .PHONY: all check compile load test lint clean
 

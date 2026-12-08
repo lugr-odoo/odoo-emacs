@@ -104,11 +104,14 @@ enterprise or industry one, `LGPL-3' otherwise."
   "Return the kind of file template FILE takes, or nil.
 One of `manifest', `model', `test', `migration', `tour', `hoot',
 `access-csv' and `data-xml'.  A manifest needs no module around it,
-since it is what makes one."
+since it is what makes one.  An upgrade script, named `pre-', `post-'
+or `end-*.py' in an upgrade path, takes the `migration' template."
   (if (equal (file-name-nondirectory file) "__manifest__.py")
       'manifest
     (pcase (odoo-file-kind file)
       ('python (and (string-match-p "/models/[^_/][^/]*\\.py\\'" file) 'model))
+      ('upgrade (and (string-match-p "/\\(?:pre\\|post\\|end\\)-[^/]*\\.py\\'" file)
+                     'migration))
       ((and kind (or 'test 'migration 'tour 'hoot 'access-csv 'data-xml)) kind))))
 
 (defun odoo-templates-file-content (file)
@@ -145,6 +148,7 @@ since it is what makes one."
               (seq "models/" (not (any "_/")) (* (not "/")) ".py")
               (seq "tests/" (* (+ (not "/")) "/") "test_" (* (not "/")) ".py")
               (seq (or "migrations" "upgrades") "/" (+ (not "/")) "/" (+ (not "/")) ".py")
+              (seq (or "pre" "post" "end") "-" (* (not "/")) ".py")
               (seq "static/" (* (+ (not "/")) "/") "tour" (? "s") "/" (+ (not "/")) ".js")
               (seq "static/" (* (+ (not "/")) "/") (+ (not "/")) ".test.js")
               (seq "security/ir" (? ".model") ".access.csv")

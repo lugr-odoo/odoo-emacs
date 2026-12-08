@@ -136,6 +136,9 @@
   (odoo-mode-test--visiting "../../odoo/release.py"
     (should odoo-mode)
     (should (eq odoo-buffer-kind 'framework)))
+  (odoo-mode-test--visiting "../../../upgrade/migrations/fixture_mod/1.1/pre-migrate.py"
+    (should odoo-mode)
+    (should (eq odoo-buffer-kind 'upgrade)))
   (odoo-mode-test--visiting "../../ruff.toml"
     (should-not odoo-mode)))
 

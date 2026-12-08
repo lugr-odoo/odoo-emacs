@@ -133,7 +133,15 @@
   (should-not (odoo-file-kind (odoo-core-test--path "20.1" "odoo-bin")))
   (should-not (odoo-file-kind (odoo-core-test--path "20.1" "setup.py")))
   (should-not (odoo-file-kind (odoo-core-test--path "20.1" "odoo/thing.xml")))
-  (should-not (odoo-file-kind (concat odoo-core-test--fixtures "odoo/x.py"))))
+  (should-not (odoo-file-kind (concat odoo-core-test--fixtures "odoo/x.py")))
+  ;; Upgrade paths: every Python file under a directory holding base/0.0.0.
+  (let ((path (concat odoo-core-test--fixtures "upgrade/migrations/")))
+    (should (equal (odoo-upgrade-path (concat path "fixture_mod/1.1/pre-migrate.py")) path))
+    (dolist (rel '("base/0.0.0/end-base.py" "fixture_mod/1.1/pre-migrate.py"
+                   "fixture_mod/tests/test_upgrade.py"))
+      (should (eq (odoo-file-kind (concat path rel)) 'upgrade)))
+    (should-not (odoo-file-kind (concat path "fixture_mod/1.1/notes.txt")))
+    (should-not (odoo-upgrade-path (odoo-core-test--mod "20.1" "migrations/1.1/pre-migrate.py")))))
 
 ;;;; Module graph
 

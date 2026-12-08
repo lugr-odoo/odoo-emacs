@@ -93,7 +93,9 @@
     (search-forward "expect(1)")
     (should (equal (odoo-test-test--tags 'point)
                    '(":WebSuite.test_unit_desktop[@fixture_mod/fixture/fixture suite/first test]")))
-    (should-not (plist-get (odoo-test-target 'point) :modules))
+    ;; Installed and updated, as for Python tests: Hoot runs everything
+    ;; when the selected test's module is not installed.
+    (should (equal (plist-get (odoo-test-target 'point) :modules) '("fixture_mod")))
     (search-forward "expect(true)")
     (should (equal (odoo-test-test--tags 'point)
                    '(":WebSuite.test_unit_desktop[@fixture_mod/fixture/top-level test]")))

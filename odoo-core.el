@@ -9,8 +9,9 @@
 ;; Layer 0 of odoo.el: pure functions answering "where am I?" questions
 ;; about the Odoo checkout a file belongs to (root, module, version, kind
 ;; of file, the module dependency graph) plus the table of
-;; version-specific conventions.  Nothing here has side effects, and
-;; nothing here depends on another odoo-* file.
+;; version-specific conventions.  Nothing here has side effects, but for
+;; `odoo-fontify-as', the highlighting of code embedded in strings that
+;; layers share, and nothing here depends on another odoo-* file.
 
 ;;; Code:
 
@@ -29,6 +30,26 @@
 which clobbers the match data; inside a search loop either one makes
 the loop restart from the same place forever."
   (save-excursion (save-match-data (syntax-ppss pos))))
+
+(defun odoo-fontify-as (beg end buffer)
+  "Give the text from BEG to END the faces it gets in BUFFER.
+BUFFER is a hidden buffer in the major mode of the language the text is
+written in, such as SQL in a Python string; its contents are replaced.
+The faces replace the current ones over the whole text, as org does
+for source blocks."
+  (let ((text (buffer-substring-no-properties beg end))
+        (runs nil))
+    (with-current-buffer buffer
+      (erase-buffer)
+      (insert text)
+      (font-lock-ensure)
+      (let ((pos (point-min)))
+        (while (< pos (point-max))
+          (let ((next (next-single-property-change pos 'face nil (point-max))))
+            (push (list (1- pos) (1- next) (get-text-property pos 'face)) runs)
+            (setq pos next)))))
+    (pcase-dolist (`(,from ,to ,face) runs)
+      (put-text-property (+ beg from) (+ beg to) 'face face))))
 
 
 ;;;; Conventions
@@ -93,7 +114,8 @@ using %s conventions, which may not work" (car version) oldest oldest)))
   "Regexp matching a JS tour registration up to the paren of `add('.")
 
 (defconst odoo-file-kinds
-  '(test migration tour hoot access-csv data-xml manifest python js xml framework)
+  '(test migration tour hoot access-csv data-xml manifest python js xml framework
+    upgrade)
   "Kinds of file `odoo-file-kind' can return.")
 
 (defun odoo--file (file)
@@ -235,19 +257,35 @@ branches is noticed."
 (defconst odoo--access-csv-names '("ir.access.csv" "ir.model.access.csv")
   "File names of access-rights CSV files across supported versions.")
 
+(defun odoo-upgrade-path (&optional file)
+  "Return the upgrade path FILE is in, or nil.
+An upgrade path is a directory of upgrade scripts per module and
+version, as Odoo's --upgrade-path option takes, such as the
+`migrations' directory of the upgrade repository and the `src'
+directory of upgrade-util.  It is recognised by its `base/0.0.0'
+directory.  FILE defaults as in `odoo-root'."
+  (let ((dir (locate-dominating-file
+              (odoo--file file)
+              (lambda (dir) (file-directory-p (expand-file-name "base/0.0.0" dir))))))
+    (and dir (file-name-as-directory (expand-file-name dir)))))
+
 (defun odoo-file-kind (&optional file)
   "Return the kind of Odoo file FILE is, one of `odoo-file-kinds', or nil.
 Decided from FILE's path inside its module alone.  Outside modules,
 `framework' for the Python files of the `odoo' directory of a checkout
-\(the ORM, tools, test framework), nil for others.  FILE defaults as
-in `odoo-root'."
+\(the ORM, tools, test framework), `upgrade' for the Python files of
+an upgrade path (see `odoo-upgrade-path'), nil for others.  FILE
+defaults as in `odoo-root'."
   (let* ((file (odoo--file file))
          (module (odoo-module-root file)))
     (if (not module)
-        (when-let* (((equal (file-name-extension file) "py"))
-                    (root (odoo-root file))
-                    ((string-prefix-p (expand-file-name "odoo/" root) file)))
-          'framework)
+        (or (when-let* (((equal (file-name-extension file) "py"))
+                        (root (odoo-root file))
+                        ((string-prefix-p (expand-file-name "odoo/" root) file)))
+              'framework)
+            (and (equal (file-name-extension file) "py")
+                 (odoo-upgrade-path file)
+                 'upgrade))
       (let* ((rel (concat "/" (file-relative-name file module)))
              (name (file-name-nondirectory file))
              (ext (file-name-extension file)))

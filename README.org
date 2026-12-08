@@ -1,5 +1,5 @@
 #+TITLE: odoo.el
-# Time-stamp: <2026-11-27 15:56:38 odoo>
+# Time-stamp: <2026-12-08 15:35:09 odoo>
 
 +A collection of stubs for ideas I'm going to flesh out for dealing with the
 Odoo codebase from Emacs. At least some of them. I hope.+
@@ -78,12 +78,23 @@ Automatically populating =imenu=. Also useful for =which-function-mode=.
 - =odoo-imenu-extra-expressions= :: In case you want to specify anything
   further, but the default should be more than adequate.
 
+** =odoo-js-xml=
+XML highlighting in Hoot test strings and seamless editing in a side buffer
+(requires =edit-indirect=) in =nxml-mode=.
+
+- =odoo-js-xml-fontify= :: Whether XML highlighting in JS strings (only in
+  strings following =<arch=, strings beginning with =<xml= and strings following
+  =/* xml */=).
+- =odoo-js-xml-substitution= :: The face for placeholder strings (=${...}=).
+  Separately specified since it's intended to stand out from the faces
+  =nxml-mode-font-lock= sets for the rest of the text.
+
 ** =odoo-sql=
 SQL highlighting in Python SQL strings and seamlessly editing in a side buffer
 (requires =edit-indirect=) in =sql-mode=.
 
 - =odoo-sql-fontify= :: Whether SQL highlighting in Python strings (only in
-  =execute()= and =SQL()=) should be done.
+  =execute()=, =SQL()= and =SQLStr()=) should be done.
 - =odoo-sql-placeholder= :: The face for placeholder strings (=%s=, =%(name)s=,
   ={...}= &c). Separately specified since it's intended to stand out from the
   faces =sql-mode-font-lock= sets for the rest of the text.

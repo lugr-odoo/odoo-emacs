@@ -6,19 +6,23 @@
 
 ;;; Commentary:
 
-;; Layer 3 of odoo.el: SQL strings, that is string literals
-;; passed directly to `execute(' or `SQL(', in Python files of Odoo
-;; modules and of the framework.
+;; Layer 3 of odoo.el: SQL strings, in Python files of Odoo modules, of
+;; the framework and of upgrade scripts.  They are string literals passed
+;; directly as an argument taking SQL of a call of `odoo-sql-calls':
+;; `execute(' and `SQL(', and upgrade-util's `SQLStr(', `format_query(',
+;; `explode_execute(' and the other functions taking SQL text.
 ;;
 ;; - They are highlighted as SQL of `odoo-sql-product' (PostgreSQL), the
 ;;   way org highlights source blocks: the string is fontified in a
 ;;   hidden `sql-mode' buffer and its faces are copied back.  Their
-;;   placeholders (`%s', `%(name)s', f-string `{...}') get the face
+;;   placeholders (`%s', `%(name)s', and `{...}' in f-strings and in the
+;;   calls formatting the query with `str.format') get the face
 ;;   `odoo-sql-placeholder'.  Turn this off with `odoo-sql-fontify'.
-;; - `odoo-sql-edit-dwim' edits the string at point in a `sql-mode'
-;;   buffer, through the edit-indirect package, without its common
-;;   indentation, which is put back on commit.  edit-indirect is looked
-;;   up when the command runs; highlighting needs only Emacs.
+;; - `odoo-edit-string-dwim' (alias `odoo-sql-edit-dwim') edits the
+;;   string at point in a `sql-mode' buffer, through the edit-indirect
+;;   package, without its common indentation, which is put back on
+;;   commit.  edit-indirect is looked up when the command runs;
+;;   highlighting needs only Emacs.
 ;;
 ;; SQL kept in a variable first (`cr.execute(query)') is not recognised:
 ;; detection is syntactic and local.
@@ -45,16 +49,90 @@
 
 ;;;; Finding SQL strings
 
-(defconst odoo-sql--call-regexp "\\_<\\(?:execute\\|SQL\\)[ \t]*\\'"
-  "Regexp matching the name of a call taking SQL, at the end of a string.")
+(defconst odoo-sql-calls
+  '(;; Odoo: `cr.execute', `odoo.tools.SQL', psycopg2's `sql.SQL'.
+    ("execute" nil 0)
+    ("SQL" nil 0)
+    ;; upgrade-util (`odoo.upgrade.util'): the public functions taking SQL
+    ;; text, whole queries or fragments (conditions, expressions, types).
+    ("SQLStr" nil 0)
+    ("format_query" t 1 "query")
+    ("explode_execute" t 1 "query")
+    ("explode_query" t 1 "query")
+    ("explode_query_range" t 1 "query")
+    ("parallel_execute" nil 1 "queries")
+    ("query_ids" nil 1 "query")
+    ("recompute_fields" nil 7 "query")
+    ("register_unanonymization_query" nil 3 "query")
+    ("dump_field_to_chatter" t 8 "where")
+    ("alter_column_type" t 3 4 5 "type" "using" "where")
+    ("replace_in_all_jsonb_values" t 5 "extra_filter")
+    ("convert_html_columns" nil 4 5 "where_column" "extra_where")
+    ("convert_html_content" nil 2 "where_column")
+    ("uniq_tags" nil 2 3 "uniq_column" "order")
+    ("create_column" nil 3 "definition" "on_delete_action")
+    ("create_fk" nil 4 "on_delete_action")
+    ("pg_replace" nil 0 "s")
+    ("pg_html_escape" nil 0 "s")
+    ("pg_text2html" nil 0 "s"))
+  "Calls taking SQL strings, as (NAME FORMAT ARG...).
+NAME is the function's name without its module (`util.' and the like).
+Each ARG is the position, from 0, or the keyword of an argument that is
+SQL; given as a list literal, as `parallel_execute' takes, each of its
+strings is.  FORMAT non-nil means the call formats the SQL with
+`str.format', so its `{...}' are placeholders.")
+
+(defun odoo-sql--name-before (pos)
+  "Return the name ending at POS, whitespace before POS skipped."
+  (save-excursion
+    (goto-char pos)
+    (skip-chars-backward " \t")
+    (let ((end (point)))
+      (skip-syntax-backward "w_")
+      (buffer-substring-no-properties (point) end))))
+
+(defun odoo-sql--position (paren arg)
+  "Return the position, from 0, of the argument at ARG in the call at PAREN."
+  (let ((depth (1+ (nth 0 (odoo-syntax-ppss paren))))
+        (n 0))
+    (save-excursion
+      (goto-char (1+ paren))
+      (while (re-search-forward "," arg t)
+        (let ((ppss (odoo-syntax-ppss (point))))
+          (when (and (= (nth 0 ppss) depth) (not (nth 8 ppss)))
+            (setq n (1+ n))))))
+    n))
+
+(defun odoo-sql--call (start)
+  "Return the entry of `odoo-sql-calls' taking the string at START as SQL.
+START is where the string begins, its prefix included.  Returns nil
+when that string is not an argument, or one listed there, of a call
+listed there."
+  (let* ((arg start)
+         (paren (nth 1 (odoo-syntax-ppss start))))
+    ;; A string of a list literal: the list is the argument.
+    (when (and paren (eq (char-after paren) ?\[))
+      (setq arg paren
+            paren (nth 1 (odoo-syntax-ppss paren))))
+    (when-let* (((and paren (eq (char-after paren) ?\()))
+                (entry (assoc (odoo-sql--name-before paren) odoo-sql-calls)))
+      (save-excursion
+        (goto-char arg)
+        (forward-comment (- (buffer-size)))
+        (and (member (if (and (eq (char-before) ?=)
+                              (not (memq (char-before (1- (point))) '(?= ?< ?> ?!))))
+                         (odoo-sql--name-before (1- (point)))
+                       (odoo-sql--position paren arg))
+                     (cddr entry))
+             entry)))))
 
 (defun odoo-sql--string (fence)
   "Return the SQL string whose opening string fence is at FENCE, or nil.
 FENCE is the position `syntax-ppss' gives as the start of a string; in
 `python-mode' that is the last quote of an opening triple quote.  The
-result is a plist (:beg :end :f-string): the bounds of the contents and
-whether it is an f-string.  Only strings that are the first argument of
-an `execute(' or `SQL(' call count."
+result is a plist (:beg :end :f-string :format): the bounds of the
+contents, whether it is an f-string, and whether it is formatted with
+`str.format'.  Only strings passed as SQL count, see `odoo-sql-calls'."
   (save-excursion
     (let* ((quote (char-after fence))
            (open (if (and (eq (char-before fence) quote)
@@ -62,18 +140,14 @@ an `execute(' or `SQL(' call count."
                      (- fence 2)
                    fence))
            (after (ignore-errors (scan-sexps fence 1)))
-           prefix)
+           prefix call)
       (goto-char open)
       (skip-chars-backward "fFrRbBuU")
       (setq prefix (buffer-substring-no-properties (point) open))
-      (forward-comment (- (buffer-size)))
-      (when (and after
-                 (eq (char-before) ?\()
-                 (string-match-p odoo-sql--call-regexp
-                                 (buffer-substring-no-properties
-                                  (line-beginning-position) (1- (point)))))
+      (when (and after (setq call (odoo-sql--call (point))))
         (list :beg (1+ fence) :end (1- after)
-              :f-string (and (string-match-p "[fF]" prefix) t))))))
+              :f-string (and (string-match-p "[fF]" prefix) t)
+              :format (and (cadr call) t))))))
 
 (defun odoo-sql-string-at (&optional pos)
   "Return the SQL string around POS (default point), or nil.
@@ -109,35 +183,25 @@ for buffers they edit.  Otherwise they are, which also lets
             (current-buffer))))
   odoo-sql--fontify-buffer)
 
-(defun odoo-sql--placeholder-regexp (f-string)
-  "Return the regexp of placeholders, with `{...}' too if F-STRING."
+(defun odoo-sql--placeholder-regexp (braces)
+  "Return the regexp of placeholders, with `{...}' too if BRACES.
+Escapes match too: `%%', and `{{' and `}}' if BRACES."
   (concat "%%\\|%\\(?:([A-Za-z_][A-Za-z0-9_]*)\\)?s"
-          (and f-string "\\|{[^{}\n]*}")))
+          (and braces "\\|{{\\|}}\\|{[^{}\n]*}")))
 
 (defun odoo-sql--fontify-string (string)
   "Highlight STRING, a plist from `odoo-sql--string', as SQL."
-  (let* ((beg (plist-get string :beg))
-         (end (plist-get string :end))
-         (text (buffer-substring-no-properties beg end))
-         (runs nil))
-    (with-current-buffer (odoo-sql--fontify-buffer)
-      (erase-buffer)
-      (insert text)
-      (font-lock-ensure)
-      (let ((pos (point-min)))
-        (while (< pos (point-max))
-          (let ((next (next-single-property-change pos 'face nil (point-max))))
-            (push (list (1- pos) (1- next) (get-text-property pos 'face)) runs)
-            (setq pos next)))))
-    ;; Replace the string face over the whole contents, as org does.
-    (pcase-dolist (`(,from ,to ,face) runs)
-      (put-text-property (+ beg from) (+ beg to) 'face face))
+  (let ((beg (plist-get string :beg))
+        (end (plist-get string :end)))
+    (odoo-fontify-as beg end (odoo-sql--fontify-buffer))
     (save-excursion
       (goto-char beg)
-      (while (re-search-forward (odoo-sql--placeholder-regexp (plist-get string :f-string))
+      (while (re-search-forward (odoo-sql--placeholder-regexp
+                                 (or (plist-get string :f-string)
+                                     (plist-get string :format)))
                                 end t)
         (put-text-property (match-beginning 0) (match-end 0) 'face
-                           (if (equal (match-string 0) "%%")
+                           (if (member (match-string 0) '("%%" "{{" "}}"))
                                'font-lock-escape-face
                              'odoo-sql-placeholder))))))
 
@@ -147,24 +211,19 @@ A font-lock matcher that does the highlighting itself, appended to the
 keywords so that it runs after the string face is applied.  A string
 that starts before point is highlighted whole."
   (let ((ppss (odoo-syntax-ppss (point))))
-    (when-let* (((nth 3 ppss))
-                (string (odoo-sql--string (nth 8 ppss))))
-      (odoo-sql--fontify-string string)))
-  (while (re-search-forward "\\_<\\(?:execute\\|SQL\\)[ \t]*(" limit t)
-    (let ((call (match-beginning 0)))
-      (unless (nth 8 (odoo-syntax-ppss call))
-        (save-excursion
-          (forward-comment (buffer-size))
-          (skip-chars-forward "fFrRbBuU")
-          (when (memq (char-after) '(?\" ?\'))
-            (let* ((quote (char-after))
-                   (fence (if (looking-at (if (eq quote ?\") "\"\"\"" "'''"))
-                              (+ (point) 2)
-                            (point)))
-                   (string (and (eq (nth 8 (odoo-syntax-ppss (1+ fence))) fence)
-                                (odoo-sql--string fence))))
-              (when string
-                (odoo-sql--fontify-string string))))))))
+    (when (nth 3 ppss)
+      (when-let* ((string (odoo-sql--string (nth 8 ppss))))
+        (odoo-sql--fontify-string string))
+      (goto-char (min limit (or (ignore-errors (scan-sexps (nth 8 ppss) 1)) limit)))))
+  ;; Each string starting here: its opening fence is where `syntax-ppss'
+  ;; puts the start of the string just after it.
+  (while (re-search-forward "[\"']" limit t)
+    (let ((fence (1- (point)))
+          (ppss (odoo-syntax-ppss (point))))
+      (when (and (nth 3 ppss) (= (nth 8 ppss) fence))
+        (when-let* ((string (odoo-sql--string fence)))
+          (odoo-sql--fontify-string string))
+        (goto-char (min limit (or (ignore-errors (scan-sexps fence 1)) limit))))))
   nil)
 
 (defconst odoo-sql--font-lock-keywords '((odoo-sql--fontify-matcher))
@@ -179,108 +238,31 @@ For `odoo-mode-setup-functions'."
       (font-lock-remove-keywords nil odoo-sql--font-lock-keywords))
     (font-lock-flush)))
 
-(dolist (kind '(python test migration framework))
+(dolist (kind '(python test migration framework upgrade))
   (odoo-mode-register kind #'odoo-sql-setup-fontify))
 
 
 ;;;; Editing
 
-(declare-function edit-indirect-region "edit-indirect" (beg end &optional display-buffer))
-(defvar edit-indirect-guess-mode-function)
-(defvar edit-indirect-before-commit-hook)
-(defvar edit-indirect-after-commit-functions)
+(defun odoo-sql--edit-string ()
+  "Return the SQL string at point for `odoo-edit-string-dwim', or nil."
+  (when-let* ((string (odoo-sql-string-at)))
+    (list :beg (plist-get string :beg) :end (plist-get string :end)
+          :mode #'odoo-sql--setup-sql-mode)))
 
-(defvar-local odoo-sql--indent nil
-  "Indentation removed from the lines of this SQL edit buffer, or nil.
-A cons (COLUMNS . FIRST-LINE-TOO).")
+(defun odoo-sql-setup-edit (enable)
+  "Let `odoo-edit-string-dwim' edit SQL strings here if ENABLE, else not.
+For `odoo-mode-setup-functions'."
+  (if enable
+      (add-hook 'odoo-edit-string-functions #'odoo-sql--edit-string nil t)
+    (remove-hook 'odoo-edit-string-functions #'odoo-sql--edit-string t)))
 
-(defvar-local odoo-sql--source nil
-  "The Python buffer this SQL edit buffer's string belongs to.")
-
-(defun odoo-sql--edit-region (string)
-  "Return (BEG END FIRST-LINE-TOO) to edit for STRING, a plist.
-The contents of the string, without the newline right after its opening
-quotes or the blank line before its closing ones, which belong to the
-Python layout.  FIRST-LINE-TOO is non-nil when the region starts a line,
-so its first line is indented like the others."
-  (let ((beg (plist-get string :beg))
-        (end (plist-get string :end)))
-    (save-excursion
-      (goto-char beg)
-      (when (and (eq (char-after) ?\n) (< (1+ beg) end))
-        (setq beg (1+ beg)))
-      (goto-char end)
-      (skip-chars-backward " \t" beg)
-      (when (and (eq (char-before) ?\n) (> (point) beg))
-        (setq end (point)))
-      (list beg end (/= beg (plist-get string :beg))))))
-
-(defun odoo-sql--common-indentation (beg end first-line-too)
-  "Return the smallest indentation of the non-blank lines from BEG to END.
-The first line counts only if FIRST-LINE-TOO."
-  (save-excursion
-    (goto-char beg)
-    (unless first-line-too (forward-line 1))
-    (let (min)
-      (while (< (point) end)
-        (unless (looking-at-p "[ \t]*$")
-          (setq min (min (or min most-positive-fixnum) (current-indentation))))
-        (forward-line 1))
-      (or min 0))))
-
-(defun odoo-sql--indent-lines (columns first-line-too)
-  "Indent the lines of the buffer by COLUMNS, the first one only if FIRST-LINE-TOO."
-  (save-excursion
-    (let ((indent-tabs-mode nil))
-      (goto-char (point-min))
-      (unless first-line-too (forward-line 1))
-      (when (< (point) (point-max))
-        (indent-rigidly (point) (point-max) columns)))))
-
-(defun odoo-sql--reindent ()
-  "Put back the indentation `odoo-sql-edit-dwim' removed, for one commit.
-For `edit-indirect-before-commit-hook', in the edit buffer.  The text
-is indented while it is copied back, then dedented again right after
-the commit, so that committing again (each save does) doesn't indent
-it twice."
-  (when-let* ((indent odoo-sql--indent)
-              (edit (current-buffer)))
-    (odoo-sql--indent-lines (car indent) (cdr indent))
-    (letrec ((dedent (lambda (_beg _end)
-                       (remove-hook 'edit-indirect-after-commit-functions dedent t)
-                       (when (buffer-live-p edit)
-                         (with-current-buffer edit
-                           (odoo-sql--indent-lines (- (car indent)) (cdr indent)))))))
-      ;; The commit functions run in the source buffer.
-      (with-current-buffer odoo-sql--source
-        (add-hook 'edit-indirect-after-commit-functions dedent nil t)))))
+(dolist (kind '(python test migration framework upgrade))
+  (odoo-mode-register kind #'odoo-sql-setup-edit))
 
 ;;;###autoload
-(defun odoo-sql-edit-dwim ()
-  "Edit the SQL string of the `execute()' or `SQL()' call at point.
-The string is edited in a `sql-mode' buffer of `odoo-sql-product',
-without its common indentation, which is put back when the edit is
-committed with `edit-indirect-commit'.  Needs the edit-indirect
-package."
-  (interactive)
-  (unless (require 'edit-indirect nil t)
-    (user-error "Editing SQL strings needs the edit-indirect package"))
-  (let ((string (or (odoo-sql-string-at)
-                    (user-error "Not in a string passed to execute() or SQL()"))))
-    (pcase-let* ((source (current-buffer))
-                 (`(,beg ,end ,first-line-too) (odoo-sql--edit-region string))
-                 (columns (odoo-sql--common-indentation beg end first-line-too))
-                 (edit-indirect-guess-mode-function
-                  (lambda (&rest _) (odoo-sql--setup-sql-mode))))
-      (with-current-buffer (edit-indirect-region beg end t)
-        (setq odoo-sql--indent (cons columns first-line-too)
-              odoo-sql--source source)
-        (odoo-sql--indent-lines (- columns) first-line-too)
-        (set-buffer-modified-p nil)
-        (add-hook 'edit-indirect-before-commit-hook #'odoo-sql--reindent nil t)
-        (current-buffer)))))
-
-(keymap-set odoo-command-map "'" #'odoo-sql-edit-dwim)
+(defalias 'odoo-sql-edit-dwim #'odoo-edit-string-dwim
+  "Edit the SQL string at point; see `odoo-edit-string-dwim'.")
 
 (provide 'odoo-sql)
 

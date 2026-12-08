@@ -27,7 +27,9 @@
 ;;   a `WebSuite.test_unit_desktop[@module/path/...]' parameter, plus
 ;;   the same for `MobileWebSuite.test_unit_mobile' when a `mobile' tag
 ;;   is in play.  Hoot tests run from the `web' module for all installed
-;;   modules, so no `-i'/`-u' is given: the module must be installed;
+;;   modules; the file's module is given to `-i'/`-u' as for Python
+;;   tests, since Hoot ignores a selected test it has not loaded and runs
+;;   them all;
 ;; - tours: the Python tests starting the tour at point (or every tour
 ;;   of the file), found by searching `odoo-search-directories' (the
 ;;   checkout, or `odoo-repositories') for `start_*tour(' calls naming it.
@@ -191,7 +193,9 @@ nearest enclosing literal one is used instead."
     (list :tags (mapcar (lambda (suite)
                           (format ":%s[%s]" suite (odoo-test--hoot-escape full)))
                         (odoo-test--hoot-suites selected blocks))
-          :modules nil
+          ;; Hoot only loads the test files of installed modules, and runs
+          ;; everything when the selected test is not among them.
+          :modules (list (odoo-module-name))
           :label full)))
 
 

@@ -176,6 +176,19 @@ def helper():
       (should (eq (car panic) :panic))
       (should (string-match-p "no ruff.toml" (plist-get (cdr panic) :explanation))))))
 
+(ert-deftest odoo-lint-test-silent-while-merging ()
+  ;; Conflict markers are left to smerge: both backends report nothing,
+  ;; at once, although the rule matches and ruff could not parse this.
+  (odoo-lint-test--in "20.1" "import os\n<<<<<<< HEAD\nx = 1\n=======\nx = 2\n>>>>>>> other\n"
+    (smerge-mode 1)
+    (let ((odoo-lint-rules '((:code "MY001" :message "No x" :regexp "^x")))
+          (reported :none))
+      (odoo-lint-rules (lambda (diags &rest _) (setq reported diags)))
+      (should (null reported))
+      (setq reported :none)
+      (odoo-lint-ruff (lambda (diags &rest _) (setq reported diags)))
+      (should (null reported)))))
+
 
 ;;;; Setup
 

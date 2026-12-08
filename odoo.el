@@ -45,13 +45,13 @@
 
 (defcustom odoo-features
   '(odoo-mode odoo-imenu odoo-run odoo-test odoo-find odoo-xref odoo-sql
-              odoo-templates odoo-dispatch)
+              odoo-js-xml odoo-templates odoo-dispatch)
   "Layers loaded by `odoo-setup'.
 The optional layers `odoo-ls' and `odoo-lint' can be added here."
   :type '(repeat (choice (const odoo-mode) (const odoo-imenu)
                          (const odoo-run) (const odoo-test) (const odoo-find) (const odoo-xref)
                          (const odoo-dispatch) (const odoo-ls) (const odoo-lint)
-                         (const odoo-templates) (const odoo-sql)
+                         (const odoo-templates) (const odoo-sql) (const odoo-js-xml)
                          symbol))
   :group 'odoo)
 

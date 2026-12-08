@@ -18,7 +18,9 @@
 ;;   whether it applies, not from a version number.
 ;;
 ;; Warnings of either can be silenced on their line with `# noqa' or
-;; `# noqa: CODE'.  odoo-ls diagnostics, when odoo-ls runs, come through
+;; `# noqa: CODE'.  Neither reports anything while `smerge-mode' is on,
+;; so a file with conflict markers shows smerge's highlighting rather
+;; than syntax errors.  odoo-ls diagnostics, when odoo-ls runs, come through
 ;; eglot's own backend, next to these.
 
 ;;; Code:
@@ -113,44 +115,47 @@ Rows and columns count from 1; columns count characters."
 (defun odoo-lint-ruff (report-fn &rest _)
   "Flymake backend: run ruff on the buffer and call REPORT-FN with its warnings.
 Uses the ruff.toml of the checkout; disables itself, saying why, when
-ruff cannot run (see `odoo-lint-ruff-problem')."
-  (let ((root (odoo-root)))
-    (if-let* ((problem (odoo-lint-ruff-problem root)))
-        (funcall report-fn :panic :explanation (concat "odoo-lint-ruff: " problem))
-      (when (process-live-p odoo-lint--ruff-process)
-        (kill-process odoo-lint--ruff-process))
-      (let* ((buffer (current-buffer))
-             (output (generate-new-buffer " *odoo-lint-ruff*"))
-             (process
-              (make-process
-               :name "odoo-lint-ruff" :buffer output :noquery t
-               :connection-type 'pipe
-               :stderr (get-buffer-create " *odoo-lint-ruff stderr*")
-               :command (list (executable-find odoo-lint-ruff-executable)
-                              "check" "--no-cache" "--exit-zero"
-                              "--output-format" "json"
-                              "--config" (odoo-lint--ruff-config root)
-                              "--stdin-filename" (or buffer-file-name (buffer-name))
-                              "-")
-               :sentinel
-               (lambda (proc _event)
-                 (when (memq (process-status proc) '(exit signal))
-                   (unwind-protect
-                       (when (and (buffer-live-p buffer)
-                                  (eq proc (buffer-local-value 'odoo-lint--ruff-process buffer)))
-                         (if (eq 0 (process-exit-status proc))
-                             (funcall report-fn
-                                      (odoo-lint--ruff-diagnostics
-                                       buffer (with-current-buffer output (buffer-string))))
-                           (funcall report-fn :panic
-                                    :explanation (format "odoo-lint-ruff: ruff exited with %s"
-                                                         (process-exit-status proc)))))
-                     (kill-buffer output)))))))
-        (setq odoo-lint--ruff-process process)
-        (save-restriction
-          (widen)
-          (process-send-region process (point-min) (point-max)))
-        (process-send-eof process)))))
+ruff cannot run (see `odoo-lint-ruff-problem').  Reports nothing while
+`smerge-mode' is on: conflict markers are not Python."
+  (if (bound-and-true-p smerge-mode)
+      (funcall report-fn nil)
+    (let ((root (odoo-root)))
+      (if-let* ((problem (odoo-lint-ruff-problem root)))
+          (funcall report-fn :panic :explanation (concat "odoo-lint-ruff: " problem))
+        (when (process-live-p odoo-lint--ruff-process)
+          (kill-process odoo-lint--ruff-process))
+        (let* ((buffer (current-buffer))
+               (output (generate-new-buffer " *odoo-lint-ruff*"))
+               (process
+                (make-process
+                 :name "odoo-lint-ruff" :buffer output :noquery t
+                 :connection-type 'pipe
+                 :stderr (get-buffer-create " *odoo-lint-ruff stderr*")
+                 :command (list (executable-find odoo-lint-ruff-executable)
+                                "check" "--no-cache" "--exit-zero"
+                                "--output-format" "json"
+                                "--config" (odoo-lint--ruff-config root)
+                                "--stdin-filename" (or buffer-file-name (buffer-name))
+                                "-")
+                 :sentinel
+                 (lambda (proc _event)
+                   (when (memq (process-status proc) '(exit signal))
+                     (unwind-protect
+                         (when (and (buffer-live-p buffer)
+                                    (eq proc (buffer-local-value 'odoo-lint--ruff-process buffer)))
+                           (if (eq 0 (process-exit-status proc))
+                               (funcall report-fn
+                                        (odoo-lint--ruff-diagnostics
+                                         buffer (with-current-buffer output (buffer-string))))
+                             (funcall report-fn :panic
+                                      :explanation (format "odoo-lint-ruff: ruff exited with %s"
+                                                           (process-exit-status proc)))))
+                       (kill-buffer output)))))))
+          (setq odoo-lint--ruff-process process)
+          (save-restriction
+            (widen)
+            (process-send-region process (point-min) (point-max)))
+          (process-send-eof process))))))
 
 
 ;;;; Rules of our own
@@ -278,11 +283,12 @@ RULE is a plist or a function, as described in `odoo-lint-rules'."
 
 (defun odoo-lint-rules (report-fn &rest _)
   "Flymake backend: call REPORT-FN with the warnings of `odoo-lint-rules'.
-A rule that signals is reported and left out; the others still apply."
+A rule that signals is reported and left out; the others still apply.
+Reports nothing while `smerge-mode' is on, as `odoo-lint-ruff'."
   (let (diagnostics)
     (save-restriction
       (widen)
-      (dolist (rule odoo-lint-rules)
+      (dolist (rule (unless (bound-and-true-p smerge-mode) odoo-lint-rules))
         (condition-case err
             (pcase-dolist (`(,beg ,end ,code ,message) (odoo-lint-rule-warnings rule))
               (unless (odoo-lint--noqa-p beg code)

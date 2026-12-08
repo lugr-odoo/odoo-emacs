@@ -111,10 +111,10 @@ Like `odoo-file-kind', but a `js' file that registers a tour counts as a
 
 (defun odoo-mode-maybe ()
   "Enable `odoo-mode' if the current buffer visits a file in an Odoo module.
-Also in the framework's Python files (kind `framework', see
-`odoo-file-kind'), and in a Dired buffer of any directory of an Odoo
-checkout (see `odoo-root'), so the commands creating modules and models
-are at hand.
+Also in the framework's Python files and in upgrade scripts (kinds
+`framework' and `upgrade', see `odoo-file-kind'), and in a Dired
+buffer of any directory of an Odoo checkout (see `odoo-root'), so the
+commands creating modules and models are at hand.
 Never signals: a detection error is reported as a message."
   (condition-case err
       (cond (buffer-file-name
@@ -127,6 +127,115 @@ Never signals: a detection error is reported as a message."
 ;;;###autoload
 (define-globalized-minor-mode odoo-global-mode odoo-mode odoo-mode-maybe
   :group 'odoo)
+
+
+;;;; Editing code embedded in strings
+
+(defvar odoo-edit-string-functions nil
+  "Functions finding the string of embedded code at point, for editing.
+Layers add theirs buffer-locally, in the kinds of file they handle,
+such as SQL in Python or XML in Hoot tests.  Each is called with no
+argument and returns nil or a plist (:beg BEG :end END :mode MODE):
+the bounds of the string's contents and a function that sets up the
+major mode of the edit buffer.  The first non-nil value is used.")
+
+(declare-function edit-indirect-region "edit-indirect" (beg end &optional display-buffer))
+(defvar edit-indirect-guess-mode-function)
+(defvar edit-indirect-before-commit-hook)
+(defvar edit-indirect-after-commit-functions)
+
+(defvar-local odoo-mode--edit-indent nil
+  "Indentation removed from the lines of this string edit buffer, or nil.
+A cons (COLUMNS . FIRST-LINE-TOO).")
+
+(defvar-local odoo-mode--edit-source nil
+  "The buffer this string edit buffer's string belongs to.")
+
+(defun odoo-mode--edit-region (beg end)
+  "Return (BEG END FIRST-LINE-TOO) to edit for the string from BEG to END.
+The contents of the string, without the newline right after its opening
+quotes or the blank line before its closing ones, which belong to the
+layout of the code around it.  FIRST-LINE-TOO is non-nil when the region
+starts a line, so its first line is indented like the others."
+  (let ((start beg))
+    (save-excursion
+      (goto-char beg)
+      (when (and (eq (char-after) ?\n) (< (1+ beg) end))
+        (setq beg (1+ beg)))
+      (goto-char end)
+      (skip-chars-backward " \t" beg)
+      (when (and (eq (char-before) ?\n) (> (point) beg))
+        (setq end (point)))
+      (list beg end (/= beg start)))))
+
+(defun odoo-mode--common-indentation (beg end first-line-too)
+  "Return the smallest indentation of the non-blank lines from BEG to END.
+The first line counts only if FIRST-LINE-TOO."
+  (save-excursion
+    (goto-char beg)
+    (unless first-line-too (forward-line 1))
+    (let (min)
+      (while (< (point) end)
+        (unless (looking-at-p "[ \t]*$")
+          (setq min (min (or min most-positive-fixnum) (current-indentation))))
+        (forward-line 1))
+      (or min 0))))
+
+(defun odoo-mode--indent-lines (columns first-line-too)
+  "Indent the lines of the buffer by COLUMNS, the first one only if FIRST-LINE-TOO."
+  (save-excursion
+    (let ((indent-tabs-mode nil))
+      (goto-char (point-min))
+      (unless first-line-too (forward-line 1))
+      (when (< (point) (point-max))
+        (indent-rigidly (point) (point-max) columns)))))
+
+(defun odoo-mode--edit-reindent ()
+  "Put back the indentation `odoo-edit-string-dwim' removed, for one commit.
+For `edit-indirect-before-commit-hook', in the edit buffer.  The text
+is indented while it is copied back, then dedented again right after
+the commit, so that committing again (each save does) doesn't indent
+it twice."
+  (when-let* ((indent odoo-mode--edit-indent)
+              (edit (current-buffer)))
+    (odoo-mode--indent-lines (car indent) (cdr indent))
+    (letrec ((dedent (lambda (_beg _end)
+                       (remove-hook 'edit-indirect-after-commit-functions dedent t)
+                       (when (buffer-live-p edit)
+                         (with-current-buffer edit
+                           (odoo-mode--indent-lines (- (car indent)) (cdr indent)))))))
+      ;; The commit functions run in the source buffer.
+      (with-current-buffer odoo-mode--edit-source
+        (add-hook 'edit-indirect-after-commit-functions dedent nil t)))))
+
+;;;###autoload
+(defun odoo-edit-string-dwim ()
+  "Edit the string of embedded code at point in a buffer of its language.
+Such as SQL in Python, in a `sql-mode' buffer, or XML in Hoot tests, in
+an `nxml-mode' buffer: see `odoo-edit-string-functions'.  The string is
+edited without its common indentation, which is put back when the edit
+is committed with `edit-indirect-commit'.  Needs the edit-indirect
+package."
+  (interactive)
+  (unless (require 'edit-indirect nil t)
+    (user-error "Editing strings needs the edit-indirect package"))
+  (let ((string (or (run-hook-with-args-until-success 'odoo-edit-string-functions)
+                    (user-error "Not in a string of SQL or XML that can be edited here"))))
+    (pcase-let* ((source (current-buffer))
+                 (`(,beg ,end ,first-line-too)
+                  (odoo-mode--edit-region (plist-get string :beg) (plist-get string :end)))
+                 (columns (odoo-mode--common-indentation beg end first-line-too))
+                 (mode (plist-get string :mode))
+                 (edit-indirect-guess-mode-function (lambda (&rest _) (funcall mode))))
+      (with-current-buffer (edit-indirect-region beg end t)
+        (setq odoo-mode--edit-indent (cons columns first-line-too)
+              odoo-mode--edit-source source)
+        (odoo-mode--indent-lines (- columns) first-line-too)
+        (set-buffer-modified-p nil)
+        (add-hook 'edit-indirect-before-commit-hook #'odoo-mode--edit-reindent nil t)
+        (current-buffer)))))
+
+(keymap-set odoo-command-map "'" #'odoo-edit-string-dwim)
 
 
 ;;;; Optional niceties from third-party packages
